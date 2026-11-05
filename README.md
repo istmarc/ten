@@ -1,6 +1,6 @@
 # ten
 
-ten is a header only C++23 dynamic tensor library designed for high performance numerical computations, prioritizing speed above all else. It assume that the user will ensure the correctness of their program. Exception handling and bounds checking are disabled to minimize overhead. This makes it ideal for applications where computational efficiency is the goal such as deep learning and scientific computing. Support for automatic differentiation and basic neural networks is planned.
+ten is a header only C++23 dynamic tensor library designed for high performance numerical computations, prioritizing speed above all else. It assume that the user will ensure the correctness of their program. Exception handling and bounds checking are disabled to minimize overhead. This makes it ideal for applications where computational efficiency is the goal.
 
 ## Tensor classes
 
@@ -28,7 +28,7 @@ An expression API class for representing unary and binary operations between ten
 - [] Tensor broadcasting
 - [] Automatic differentiation
 - [] Sparse tensors
-- [] Save and load binary data
+- [] Save and load data (MTX, binary format)
 - [] Dataframe
 - [] Match and fuse operations
 - [] Inplace operations
@@ -51,7 +51,6 @@ An expression API class for representing unary and binary operations between ten
 - [] Ordinary differential equations (ODEs)
 - [] Partial differential equations (PDEs)
 - [] Time series
-- [] Quantitative finance
 
 ## Requirements
 
