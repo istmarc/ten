@@ -36,7 +36,6 @@ Ten
    pdes
    image
    time_series
-   quant
    advanced
    examples
    benchmarks
