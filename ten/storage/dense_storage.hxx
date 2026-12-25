@@ -3,7 +3,14 @@
 
 #include <memory>
 #include <new>
+#include <algorithm>
+#include <istream>
+#include <memory>
+#include <limits>
+#include <ostream>
+#include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 #include <ten/types.hxx>
 
@@ -15,34 +22,70 @@ template <typename T> class dense_storage final {
 public:
   using value_type = T;
   using allocator_type = std::allocator<T>;
+  using allocator_traits = std::allocator_traits<allocator_type>;
 
 private:
   allocator_type _allocator{};
   size_type _size = 0;
   T *_data = nullptr;
 
+
+  static constexpr bool supported_type =
+    std::is_nothrow_default_constructible_v<T> &&
+    std::is_nothrow_destructible_v<T>;
+
+  void release() noexcept {
+    delete[] _data;
+    _data = nullptr;
+    _size = 0;
+  }
+
 public:
-  // For serialization, deserialization
-  dense_storage(allocator_type allocator, size_type size, T *data)
-      : _allocator(allocator), _size(size), _data(data) {}
+  dense_storage() noexcept = default;
 
-  // dense_storage() noexcept {}
+  dense_storage(allocator_type allocator, size_type size, T *data) noexcept
+      : _allocator(std::move(allocator)), _size(data ? size : 0),
+        _data(data) {}
 
-  dense_storage(const size_t size) noexcept : _size(size) {
-    using allocator_traits = std::allocator_traits<allocator_type>;
+  explicit dense_storage(size_type size) noexcept {
+    static_assert(supported_type,
+                  "dense_storage<T> requires nothrow default construction "
+                  "and nothrow destruction when exceptions are disabled");
+    if (size == 0)
+      return;
+    if (size > std::numeric_limits<std::size_t>::max() / sizeof(T))
+      return;
     _data = allocator_traits::allocate(_allocator, _size * sizeof(T));
+    _size = size;
   }
 
-  ~dense_storage() {
-    if (_data)
-      delete[] _data;
+  ~dense_storage() { release();}
+
+  dense_storage(const dense_storage &) = delete;
+  dense_storage &operator=(const dense_storage &) = delete;
+
+  dense_storage(dense_storage &&other) noexcept
+      : _allocator(std::move(other._allocator)), _size(other._size),
+        _data(std::exchange(other._data, nullptr)) {
+    other._size = 0;
   }
 
-  [[nodiscard]] inline const T *data() const { return _data; }
+  dense_storage &operator=(dense_storage &&other) noexcept {
+    if (this != &other) {
+      release();
+      _allocator = std::move(other._allocator);
+      _size = other._size;
+      _data = std::exchange(other._data, nullptr);
+      other._size = 0;
+    }
+    return *this;
+  }
 
-  [[nodiscard]] inline T *data() { return _data; }
+  [[nodiscard]] inline const T *data() const noexcept { return _data; }
 
-  [[nodiscard]] inline size_type size() const { return _size; }
+  [[nodiscard]] inline T *data() noexcept { return _data; }
+
+  [[nodiscard]] inline size_type size() const noexcept { return _size; }
 
   /// Get/Set the element at index
   [[nodiscard]] inline const T &operator[](size_type index) const noexcept {
@@ -60,29 +103,42 @@ public:
   friend DenseStorage deserialize(std::ostream &os);
 };
 
-template <typename T>
-bool serialize(std::ostream &os, dense_storage<T> &storage) {
-  os.write(reinterpret_cast<char *>(&storage._allocator),
-           sizeof(storage._allocator));
-  os.write(reinterpret_cast<char *>(&storage._size), sizeof(storage._size));
-  os.write(reinterpret_cast<char *>(storage._data), storage._size * sizeof(T));
-  return os.good();
-}
+/// \class sdense_storage
+/// Static dense array
+template <typename T, size_t N> class sdense_storage final {
+ public:
+   using value_type = T;
 
-template <class DenseStorage>
-  requires(::ten::is_dense_storage_v<DenseStorage>)
-DenseStorage deserialize(std::istream &is) {
-  using T = typename DenseStorage::value_type;
-  using allocator_type = typename DenseStorage::allocator_type;
-  allocator_type allocator;
-  is.read(reinterpret_cast<char *>(&allocator), sizeof(allocator));
-  size_t size = 0;
-  is.read(reinterpret_cast<char *>(&size), sizeof(size));
-  T *data = new T[size];
-  is.read(reinterpret_cast<char *>(data), size * sizeof(T));
+   //template <class To> using casted_type = sdense_storage<To, N>;
 
-  return DenseStorage(allocator, size, std::move(data));
-}
+   //using allocator_type = void;
+
+ private:
+   alignas(T) T _data[N];
+
+ public:
+   sdense_storage() noexcept {}
+
+   ~sdense_storage() {}
+
+   [[nodiscard]] inline const T *data() const {
+      return std::launder(reinterpret_cast<const T *>(&_data));
+   }
+
+   [[nodiscard]] inline T *data() {
+      return std::launder(reinterpret_cast<T *>(&_data));
+   }
+
+   [[nodiscard]] inline static constexpr size_type size() { return N; }
+
+   /// Get/Set the element at index
+   [[nodiscard]] inline const T &operator[](size_t index) const noexcept {
+      return *std::launder(reinterpret_cast<const T *>(&_data[index]));
+   }
+   [[nodiscard]] inline T &operator[](size_t index) noexcept {
+      return *std::launder(reinterpret_cast<T *>(&_data[index]));
+   }
+};
 
 } // namespace ten
 
