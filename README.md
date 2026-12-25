@@ -54,11 +54,11 @@ An expression API class for representing unary and binary operations between ten
 
 ## Requirements
 
-- Clang compiler with C++23 support
+- Compiler with C++26 support (Testing with Clang)
 
 - CMake
 
-- [Optional] BLAS library (OpenBlas or BLIS)
+- [Optional but right now required] BLAS library (OpenBlas or BLIS)
 
 - [Optional] LAPACKE for linear algebra
 
@@ -160,7 +160,22 @@ int main() {
 }
 ```
 
-# Building ten
+# Building and install ten
+
+```shell
+mkdir build
+cd build
+cmake .. -DCMAKE_CXX_COMPILER=clang++
+cmake --build . --
+make install
+```
+
+A CMake project can then use:
+
+```cmake
+find_package(ten CONFIG REQUIRED)
+target_link_libraries(my_target PRIVATE ten::ten)
+```
 
 ## Build the examples
 
