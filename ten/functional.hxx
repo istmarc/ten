@@ -1578,7 +1578,10 @@ struct mul<X, Y, Z> : ::ten::functional::func {
               ::std::move(dims), ten::storage_format::dense,
               x->requires_grad() || y->requires_grad(), x->storage_order());
         }
-        kernels::mul(*x.get(), *y.get(), *z.get());
+        if constexpr (ten::is_float<typename X::value_type>::value ||
+                      ten::is_double<typename X::value_type>::value) {
+          kernels::mul(*x.get(), *y.get(), *z.get());
+        }
       }
     } else if (xrank == 2 && yrank == 1) {
       // Matrix - vector multiplication
@@ -1598,7 +1601,10 @@ struct mul<X, Y, Z> : ::ten::functional::func {
               ::std::move(dims), ten::storage_format::dense,
               x->requires_grad() || y->requires_grad(), x->storage_order());
         }
-        kernels::mul(*x.get(), *y.get(), *z.get());
+        if constexpr (ten::is_float<typename X::value_type>::value ||
+                      ten::is_double<typename X::value_type>::value) {
+          kernels::mul(*x.get(), *y.get(), *z.get());
+        }
       }
     } else if (xrank == yrank) {
       if (!ten::details::same_shape(x->shape(), y->shape())) {
@@ -1774,7 +1780,8 @@ template <Scalar X, Tensor Y, Tensor Z> struct mul<X, Y, Z> : func {
       for (size_t i = 0; i < xarr.size(); i++) {
         xarr[i] = static_cast<typename Z::value_type>(x->value());
       }
-      ten::kernels::binary_ops<ten::binary_operation::mul>(xarr, *y.get(), *z.get());
+      ten::kernels::binary_ops<ten::binary_operation::mul>(xarr, *y.get(),
+                                                           *z.get());
     }
   }
 };
@@ -1799,7 +1806,8 @@ template <Tensor X, Scalar Y, Tensor Z> struct mul<X, Y, Z> : func {
       for (size_t i = 0; i < yarr.size(); i++) {
         yarr[i] = static_cast<typename Z::value_type>(y->value());
       }
-      ten::kernels::binary_ops<ten::binary_operation::mul>(yarr, *y.get(), *z.get());
+      ten::kernels::binary_ops<ten::binary_operation::mul>(yarr, *y.get(),
+                                                           *z.get());
     }
   }
 };

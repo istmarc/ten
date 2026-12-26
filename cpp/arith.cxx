@@ -34,19 +34,18 @@ int main() {
 
   tensor<int> integer_sum = integers_a + integers_b;
   tensor<int> integer_difference = integers_a - integers_b;
-  // TODO FIX this
-  // tensor<int> integer_product = integers_a * integers_b;
+  tensor<int> integer_product = integers_a * integers_b;
   tensor<int> integer_quotient = integers_b / integers_a;
 
   static_assert(
       std::is_same_v<typename decltype(integer_sum)::value_type, int>);
-  // static_assert(std::is_same_v<typename
-  // decltype(integer_product)::value_type, int>);
+  static_assert(
+      std::is_same_v<typename decltype(integer_product)::value_type, int>);
 
   for (std::size_t i = 0; i < integers_a.size(); ++i) {
     assert(integer_sum[i] == integers_a[i] + integers_b[i]);
     assert(integer_difference[i] == integers_a[i] - integers_b[i]);
-    // assert(integer_product[i] == integers_a[i] * integers_b[i]);
+    assert(integer_product[i] == integers_a[i] * integers_b[i]);
     assert(integer_quotient[i] == integers_b[i] / integers_a[i]);
   }
 
