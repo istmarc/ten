@@ -1,12 +1,11 @@
 #ifndef TEN_STORAGE_DENSE_STORAGE
 #define TEN_STORAGE_DENSE_STORAGE
 
-#include <memory>
-#include <new>
 #include <algorithm>
 #include <istream>
-#include <memory>
 #include <limits>
+#include <memory>
+#include <new>
 #include <ostream>
 #include <stdexcept>
 #include <type_traits>
@@ -28,17 +27,24 @@ public:
 private:
   [[no_unique_address]] allocator_type _allocator{};
   size_type _size = 0;
-  T *_data = nullptr;
-
+  pointer _data = nullptr;
 
   static constexpr bool supported_type =
-    std::is_nothrow_default_constructible_v<T> &&
-    std::is_nothrow_destructible_v<T>;
+      std::is_nothrow_default_constructible_v<T> &&
+      std::is_nothrow_destructible_v<T>;
 
   void release() noexcept {
     if (!_data)
       return;
-    delete[] _data;
+    if (std::is_same_v<T, std::string>) {
+      for (size_type i = _size; i > 0; --i) {
+        allocator_traits::destroy(_allocator, std::to_address(_data) + (i - 1));
+      }
+      allocator_traits::deallocate(_allocator, _data, _size);
+    } else {
+      delete[] _data;
+    }
+
     _data = nullptr;
     _size = 0;
   }
@@ -47,8 +53,7 @@ public:
   dense_storage() noexcept = default;
 
   dense_storage(allocator_type allocator, size_type size, T *data) noexcept
-      : _allocator(std::move(allocator)), _size(data ? size : 0),
-        _data(data) {}
+      : _allocator(std::move(allocator)), _size(data ? size : 0), _data(data) {}
 
   explicit dense_storage(size_type size) noexcept : _size(size) {
     static_assert(supported_type,
@@ -59,9 +64,14 @@ public:
     if (_size > std::numeric_limits<std::size_t>::max() / sizeof(T))
       return;
     _data = allocator_traits::allocate(_allocator, _size * sizeof(T));
+    if (std::is_same_v<T, std::string>) {
+      for (size_type i = 0; i < size; ++i) {
+        allocator_traits::construct(_allocator, std::to_address(_data) + i);
+      }
+    }
   }
 
-  ~dense_storage() { release();}
+  ~dense_storage() { release(); }
 
   dense_storage(const dense_storage &) = delete;
   dense_storage &operator=(const dense_storage &) = delete;
@@ -83,11 +93,17 @@ public:
     return *this;
   }
 
-  [[nodiscard]] inline const T *data() const noexcept { return _data; }
+  [[nodiscard]] inline const T *data() const noexcept {
+    return std::to_address(_data);
+  }
 
-  [[nodiscard]] inline T *data() noexcept { return _data; }
+  [[nodiscard]] inline T *data() noexcept { return std::to_address(_data); }
 
   [[nodiscard]] inline size_type size() const noexcept { return _size; }
+
+  [[nodiscard]] bool valid() const noexcept { return _size == 0 || _data; }
+
+  [[nodiscard]] bool empty() const noexcept { return _size == 0; }
 
   /// Get/Set the element at index
   [[nodiscard]] inline const T &operator[](size_type index) const noexcept {
@@ -108,38 +124,38 @@ public:
 /// \class sdense_storage
 /// Static dense array
 template <typename T, size_t N> class sdense_storage final {
- public:
-   using value_type = T;
+public:
+  using value_type = T;
 
-   //template <class To> using casted_type = sdense_storage<To, N>;
+  // template <class To> using casted_type = sdense_storage<To, N>;
 
-   //using allocator_type = void;
+  // using allocator_type = void;
 
- private:
-   alignas(T) T _data[N];
+private:
+  alignas(T) T _data[N];
 
- public:
-   sdense_storage() noexcept {}
+public:
+  sdense_storage() noexcept {}
 
-   ~sdense_storage() {}
+  ~sdense_storage() {}
 
-   [[nodiscard]] inline const T *data() const {
-      return std::launder(reinterpret_cast<const T *>(&_data));
-   }
+  [[nodiscard]] inline const T *data() const {
+    return std::launder(reinterpret_cast<const T *>(&_data));
+  }
 
-   [[nodiscard]] inline T *data() {
-      return std::launder(reinterpret_cast<T *>(&_data));
-   }
+  [[nodiscard]] inline T *data() {
+    return std::launder(reinterpret_cast<T *>(&_data));
+  }
 
-   [[nodiscard]] inline static constexpr size_type size() { return N; }
+  [[nodiscard]] inline static constexpr size_type size() { return N; }
 
-   /// Get/Set the element at index
-   [[nodiscard]] inline const T &operator[](size_t index) const noexcept {
-      return *std::launder(reinterpret_cast<const T *>(&_data[index]));
-   }
-   [[nodiscard]] inline T &operator[](size_t index) noexcept {
-      return *std::launder(reinterpret_cast<T *>(&_data[index]));
-   }
+  /// Get/Set the element at index
+  [[nodiscard]] inline const T &operator[](size_t index) const noexcept {
+    return *std::launder(reinterpret_cast<const T *>(&_data[index]));
+  }
+  [[nodiscard]] inline T &operator[](size_t index) noexcept {
+    return *std::launder(reinterpret_cast<T *>(&_data[index]));
+  }
 };
 
 } // namespace ten
