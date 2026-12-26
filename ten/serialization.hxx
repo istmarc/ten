@@ -13,6 +13,7 @@
 
 #include <ten/datetime.hxx>
 #include <ten/storage/dense_storage.hxx>
+#include <ten/tensor.hxx>
 
 namespace ten {
 
@@ -26,16 +27,14 @@ inline constexpr bool is_ten_numeric_v =
     std::same_as<T, std::int32_t> || std::same_as<T, std::int64_t> ||
     std::same_as<T, std::uint32_t> || std::same_as<T, std::uint64_t>;
 
-template <class T>
-bool write_native(std::ostream &os, const T &value) {
+template <class T> bool write_native(std::ostream &os, const T &value) {
   static_assert(std::is_trivially_copyable_v<T>);
   os.write(reinterpret_cast<const char *>(&value),
            static_cast<std::streamsize>(sizeof(T)));
   return os.good();
 }
 
-template <class T>
-bool read_native(std::istream &is, T &value) {
+template <class T> bool read_native(std::istream &is, T &value) {
   static_assert(std::is_trivially_copyable_v<T>);
   is.read(reinterpret_cast<char *>(&value),
           static_cast<std::streamsize>(sizeof(T)));
@@ -49,6 +48,18 @@ inline bool write_count(std::ostream &os, std::uint64_t count) {
 inline bool read_count(std::istream &is, std::uint64_t &count) {
   count = 0;
   return read_native(is, count);
+}
+
+inline bool checked_shape_size(const std::vector<std::size_t> &shape,
+                               std::size_t &size) noexcept {
+  size = 1;
+  for (const std::size_t dimension : shape) {
+    if (dimension != 0 &&
+        size > std::numeric_limits<std::size_t>::max() / dimension)
+      return false;
+    size *= dimension;
+  }
+  return true;
 }
 
 } // namespace serialization_detail
@@ -157,12 +168,11 @@ template <> struct serialization_traits<ten::date> {
         month > static_cast<std::uint8_t>(ten::month::dec) ||
         year < static_cast<std::int64_t>(std::numeric_limits<long>::min()) ||
         year > static_cast<std::int64_t>(std::numeric_limits<long>::max()) ||
-        day > static_cast<std::uint64_t>(
-                  std::numeric_limits<std::size_t>::max()))
+        day >
+            static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()))
       return false;
 
-    value = ten::date{static_cast<long>(year),
-                      static_cast<ten::month>(month),
+    value = ten::date{static_cast<long>(year), static_cast<ten::month>(month),
                       static_cast<std::size_t>(day)};
     return true;
   }
@@ -216,8 +226,7 @@ DenseStorage deserialize(std::istream &is) {
   std::uint64_t count = 0;
 
   if (!serialization_detail::read_count(is, count) ||
-      count > static_cast<std::uint64_t>(
-                  std::numeric_limits<size_type>::max()))
+      count > static_cast<std::uint64_t>(std::numeric_limits<size_type>::max()))
     return {};
 
   DenseStorage result(static_cast<size_type>(count));
@@ -232,6 +241,112 @@ DenseStorage deserialize(std::istream &is) {
   }
 
   return result;
+}
+
+// Serialize a dense tensor node
+template <class TensorNode>
+  requires(::ten::TensorNode<TensorNode> &&
+           serializable<typename TensorNode::storage_type::value_type>)
+bool serialize(std::ostream &os, const TensorNode &node) {
+  return serialize(os, node.storage());
+}
+
+// Deserialize a tensor node
+template <class TensorNode>
+  requires(::ten::TensorNode<TensorNode> &&
+           std::is_nothrow_default_constructible_v<
+               typename TensorNode::storage_type::value_type> &&
+           serializable<typename TensorNode::storage_type::value_type>)
+TensorNode deserialize(std::istream &is) {
+  using storage_type = typename TensorNode::storage_type;
+  auto storage = deserialize<storage_type>(is);
+  auto storage_ptr = std::make_unique<storage_type>(std::move(storage));
+  return TensorNode(std::move(storage_ptr));
+}
+
+// Serialize a tensor's metadata and its tensor node
+template <class Tensor>
+  requires(::ten::Tensor<Tensor> && serializable<typename Tensor::value_type>)
+bool serialize(std::ostream &os, const Tensor &value) {
+  const auto node = value.node();
+  if (!node)
+    return false;
+
+  const auto &shape = value.shape();
+  std::size_t expected_size = 0;
+  if (!serialization_detail::checked_shape_size(shape, expected_size) ||
+      expected_size != value.size() || node->size() != value.size())
+    return false;
+
+  const auto rank = static_cast<std::uint64_t>(shape.size());
+  if (!serialization_detail::write_count(os, rank))
+    return false;
+
+  for (const std::size_t dimension : shape) {
+    if (dimension > std::numeric_limits<std::uint64_t>::max() ||
+        !serialization_detail::write_count(
+            os, static_cast<std::uint64_t>(dimension)))
+      return false;
+  }
+
+  const auto format = static_cast<std::uint16_t>(value.format());
+  const auto order = static_cast<std::uint8_t>(value.storage_order());
+  if (!serialization_detail::write_native(os, format) ||
+      !serialization_detail::write_native(os, order) ||
+      !serialization_traits<bool>::write(os, value.requires_grad()))
+    return false;
+
+  return serialize(os, *node);
+}
+
+// Deserialize tensor
+template <class Tensor>
+  requires(
+      ::ten::Tensor<Tensor> &&
+      std::is_nothrow_default_constructible_v<typename Tensor::value_type> &&
+      serializable<typename Tensor::value_type>)
+Tensor deserialize(std::istream &is) {
+  using value_type = typename Tensor::value_type;
+  using node_type = typename Tensor::node_type;
+
+  std::uint64_t rank = 0;
+  if (!serialization_detail::read_count(is, rank) ||
+      rank > static_cast<std::uint64_t>(std::vector<std::size_t>{}.max_size()))
+    return Tensor::make_default();
+
+  std::vector<std::size_t> shape(static_cast<std::size_t>(rank));
+  for (std::size_t i = 0; i < shape.size(); ++i) {
+    std::uint64_t dimension = 0;
+    if (!serialization_detail::read_count(is, dimension) ||
+        dimension >
+            static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()))
+      return Tensor::make_default();
+    shape[i] = static_cast<std::size_t>(dimension);
+  }
+
+  std::size_t expected_size = 0;
+  if (!serialization_detail::checked_shape_size(shape, expected_size))
+    return Tensor::make_default();
+
+  std::uint16_t format_value = 0;
+  std::uint8_t order_value = 0;
+  bool requires_grad = false;
+  constexpr std::uint16_t known_format_bits = 2047u;
+
+  if (!serialization_detail::read_native(is, format_value) ||
+      format_value == 0 || (format_value & ~known_format_bits) != 0 ||
+      !serialization_detail::read_native(is, order_value) || order_value > 1u ||
+      !serialization_traits<bool>::read(is, requires_grad))
+    return Tensor::make_default();
+
+  auto node = deserialize<node_type>(is);
+  if (node.size() != expected_size)
+    return Tensor::make_default();
+
+  auto node_ptr = std::make_shared<node_type>(std::move(node));
+  return Tensor(std::move(node_ptr), shape,
+                static_cast<ten::storage_format>(format_value), requires_grad,
+                static_cast<ten::storage_order>(order_value));
 }
 
 } // namespace ten

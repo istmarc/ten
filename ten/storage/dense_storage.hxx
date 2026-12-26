@@ -23,6 +23,7 @@ public:
   using allocator_type = std::allocator<T>;
   using allocator_traits = std::allocator_traits<allocator_type>;
   using pointer = typename allocator_traits::pointer;
+  using size_type = typename allocator_type::size_type;
 
 private:
   [[no_unique_address]] allocator_type _allocator{};
@@ -114,7 +115,7 @@ public:
   }
 
   template <typename Type>
-  friend bool serialize(std::ostream &os, dense_storage<Type> &storage);
+  friend bool serialize(std::ostream &os, const dense_storage<Type> &storage);
 
   template <class DenseStorage>
     requires(::ten::is_dense_storage_v<DenseStorage>)

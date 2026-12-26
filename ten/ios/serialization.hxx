@@ -2,7 +2,9 @@
 #define TENSEUR_IOS_SERIALIZATION
 
 #include <fstream>
+
 #include <ten/tensor>
+#include <ten/serialization.hxx>
 
 namespace ten::io {
 
