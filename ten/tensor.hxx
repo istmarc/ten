@@ -749,11 +749,13 @@ public:
     return (*_storage.get())[index];
   }
 
-  /*
+  template<typename Type>
   friend bool
-  serialize(std::ostream &os,
-     requires(::ten::is_tensor_node<TensorNode>::value)
-  friend TensorNode deserialize(std::istream &os);*/
+  serialize(std::ostream &os, const tensor_node<Type>& node);
+
+  template<class TensorNode>
+  requires(ten::is_tensor_node<TensorNode>::value)
+  friend TensorNode deserialize(std::istream &os);
 };
 
 /// \class tensor
@@ -1528,33 +1530,14 @@ public:
   }
 
   // Serialize friend function
-  /*template <class Type>
-  friend bool serialize(std::ostream &os, tensor<Type> &t);
-  */
+  template <class Type>
+  friend bool serialize(std::ostream &os, const tensor<Type> &t);
 
   // Deserialize friend function
-  /*template <class TensorType>
+  template <class TensorType>
      requires(ten::is_tensor<TensorType>::value)
   friend TensorType deserialize(std::istream &is);
-  */
 };
-
-/*
-template <class T, class Shape, storage_order StorageOder, class Storage,
-          class Allocator>
-bool serialize(std::ostream &os,
-               ranked_tensor<T, Shape, StorageOder, Storage, Allocator> &t) {
-   return serialize(os, *t._node.get());
-}
-
-template <class TensorType>
-   requires(ten::is_tensor<TensorType>::value)
-TensorType deserialize(std::istream &is) {
-   using NodeType = TensorType::node_type;
-   auto node =
-       std::shared_ptr<NodeType>(new NodeType(deserialize<NodeType>(is)));
-   return TensorType(std::move(node));
-}*/
 
 /// Create a row major tensor
 template <typename T>

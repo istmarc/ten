@@ -244,10 +244,9 @@ DenseStorage deserialize(std::istream &is) {
 }
 
 // Serialize a dense tensor node
-template <class TensorNode>
-  requires(::ten::TensorNode<TensorNode> &&
-           serializable<typename TensorNode::storage_type::value_type>)
-bool serialize(std::ostream &os, const TensorNode &node) {
+template <class T>
+  requires serializable<T>
+bool serialize(std::ostream &os, const tensor_node<T> &node) {
   return serialize(os, node.storage());
 }
 
@@ -265,9 +264,9 @@ TensorNode deserialize(std::istream &is) {
 }
 
 // Serialize a tensor's metadata and its tensor node
-template <class Tensor>
-  requires(::ten::Tensor<Tensor> && serializable<typename Tensor::value_type>)
-bool serialize(std::ostream &os, const Tensor &value) {
+template <class T>
+  requires serializable<T>
+bool serialize(std::ostream &os, const tensor<T> &value) {
   const auto node = value.node();
   if (!node)
     return false;
