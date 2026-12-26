@@ -23,9 +23,10 @@ public:
   using value_type = T;
   using allocator_type = std::allocator<T>;
   using allocator_traits = std::allocator_traits<allocator_type>;
+  using pointer = typename allocator_traits::pointer;
 
 private:
-  allocator_type _allocator{};
+  [[no_unique_address]] allocator_type _allocator{};
   size_type _size = 0;
   T *_data = nullptr;
 
@@ -35,6 +36,8 @@ private:
     std::is_nothrow_destructible_v<T>;
 
   void release() noexcept {
+    if (!_data)
+      return;
     delete[] _data;
     _data = nullptr;
     _size = 0;
@@ -47,16 +50,15 @@ public:
       : _allocator(std::move(allocator)), _size(data ? size : 0),
         _data(data) {}
 
-  explicit dense_storage(size_type size) noexcept {
+  explicit dense_storage(size_type size) noexcept : _size(size) {
     static_assert(supported_type,
                   "dense_storage<T> requires nothrow default construction "
                   "and nothrow destruction when exceptions are disabled");
-    if (size == 0)
+    if (_size == 0)
       return;
-    if (size > std::numeric_limits<std::size_t>::max() / sizeof(T))
+    if (_size > std::numeric_limits<std::size_t>::max() / sizeof(T))
       return;
     _data = allocator_traits::allocate(_allocator, _size * sizeof(T));
-    _size = size;
   }
 
   ~dense_storage() { release();}
