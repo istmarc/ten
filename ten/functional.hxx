@@ -1477,9 +1477,9 @@ template <::ten::binary_operation Kind> struct scalar_left_binary_func {
         z = ::std::make_shared<Z>(y->shape(), y->format(), y->requires_grad(),
                                   y->storage_order());
       }
-      Y xarr(y->shape(), ten::storage_format::dense, false, y->storage_order());
+      Z xarr(y->shape(), ten::storage_format::dense, false, y->storage_order());
       for (size_t i = 0; i < y->size(); i++) {
-        xarr[i] = x->value();
+        xarr[i] = static_cast<typename Z::value_type>(x->value());
       }
       ::ten::kernels::binary_ops<Kind>(xarr, *y.get(), *z.get());
     }
@@ -1513,9 +1513,9 @@ template <::ten::binary_operation Kind> struct scalar_right_binary_func {
         z = ::std::make_shared<Z>(x->shape(), x->format(), x->requires_grad(),
                                   x->storage_order());
       }
-      X yarr(x->shape(), ten::storage_format::dense, false, x->storage_order());
+      Z yarr(x->shape(), ten::storage_format::dense, false, x->storage_order());
       for (size_t i = 0; i < x->size(); i++) {
-        yarr[i] = y->value();
+        yarr[i] = static_cast<typename Z::value_type>(y->value());
       }
       ::ten::kernels::binary_ops<Kind>(*x.get(), yarr, *z.get());
     }
@@ -1770,11 +1770,11 @@ template <Scalar X, Tensor Y, Tensor Z> struct mul<X, Y, Z> : func {
         z = ::std::make_shared<Z>(y->shape(), ten::storage_format::dense,
                                   y->requires_grad(), y->storage_order());
       }
-      Y xarr(y->shape(), ten::storage_format::dense, false, y->storage_order());
+      Z xarr(y->shape(), ten::storage_format::dense, false, y->storage_order());
       for (size_t i = 0; i < xarr.size(); i++) {
-        xarr[i] = x->value();
+        xarr[i] = static_cast<typename Z::value_type>(x->value());
       }
-      ten::kernels::mul(xarr, *y.get(), *z.get());
+      ten::kernels::binary_ops<ten::binary_operation::mul>(xarr, *y.get(), *z.get());
     }
   }
 };
@@ -1795,11 +1795,11 @@ template <Tensor X, Scalar Y, Tensor Z> struct mul<X, Y, Z> : func {
         z = ::std::make_shared<Z>(x->shape(), ten::storage_format::dense,
                                   x->requires_grad(), x->storage_order());
       }
-      X yarr(x->shape(), ten::storage_format::dense, false, x->storage_order());
+      Z yarr(x->shape(), ten::storage_format::dense, false, x->storage_order());
       for (size_t i = 0; i < yarr.size(); i++) {
-        yarr[i] = y->value();
+        yarr[i] = static_cast<typename Z::value_type>(y->value());
       }
-      ten::kernels::mul(yarr, *y.get(), *z.get());
+      ten::kernels::binary_ops<ten::binary_operation::mul>(yarr, *y.get(), *z.get());
     }
   }
 };
