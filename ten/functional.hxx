@@ -16,26 +16,60 @@ enum class binary_operation;
 }
 
 namespace ten::details {
+// Arithmetic type promotion
+template <class T, class U,
+          bool IsComplex = ten::is_complex<std::remove_cvref_t<T>>::value ||
+                           ten::is_complex<std::remove_cvref_t<U>>::value>
+struct promoted_value_type {
+  using type = decltype(std::declval<std::remove_cvref_t<T>>() +
+                        std::declval<std::remove_cvref_t<U>>());
+};
+
+// Complex arithmetic promotion
+template <class T, class U> struct promoted_value_type<T, U, true> {
+private:
+  template <class V> struct component {
+    using type = std::remove_cvref_t<V>;
+  };
+
+  template <class V> struct component<std::complex<V>> {
+    using type = V;
+  };
+
+  using left_type = typename component<std::remove_cvref_t<T>>::type;
+
+  using right_type = typename component<std::remove_cvref_t<U>>::type;
+
+public:
+  using type = std::complex<std::common_type_t<left_type, right_type>>;
+};
+
+template <class T, class U>
+using promoted_value_type_t = typename promoted_value_type<T, U>::type;
+
 template <class, class> struct common_type;
 
 // Tensor, Tensor
 template <Tensor X, Tensor Y> struct common_type<X, Y> {
   using value_type =
-      std::common_type_t<typename X::value_type, typename Y::value_type>;
+      promoted_value_type_t<typename X::value_type, typename Y::value_type>;
+
   using type = tensor<value_type>;
 };
 
 // Scalar, Tensor
 template <Scalar X, Tensor Y> struct common_type<X, Y> {
   using value_type =
-      std::common_type_t<typename X::value_type, typename Y::value_type>;
+      promoted_value_type_t<typename X::value_type, typename Y::value_type>;
+
   using type = tensor<value_type>;
 };
 
 // Tensor, Scalar
 template <Tensor X, Scalar Y> struct common_type<X, Y> {
   using value_type =
-      std::common_type_t<typename X::value_type, typename Y::value_type>;
+      promoted_value_type_t<typename X::value_type, typename Y::value_type>;
+
   using type = tensor<value_type>;
 };
 
@@ -51,14 +85,14 @@ using mul_result_t = typename mul_result<X, Y>::type;
 // scalar * scalar
 template <Scalar X, Scalar Y> struct mul_result<X, Y> {
   using value_type =
-      std::common_type_t<typename X::value_type, typename Y::value_type>;
+      promoted_value_type_t<typename X::value_type, typename Y::value_type>;
   using type = ::ten::scalar<value_type>;
 };
 
 // tensor * tensor
 template <Tensor X, Tensor Y> struct mul_result<X, Y> {
   using value_type =
-      std::common_type_t<typename X::value_type, typename Y::value_type>;
+      promoted_value_type_t<typename X::value_type, typename Y::value_type>;
   using type = tensor<value_type>;
 };
 
@@ -1537,8 +1571,8 @@ struct mul<X, Y, Z> : ::ten::functional::func {
         ::std::cerr << "ten::functional::mul, different storage order.\n";
       } else {
         if (!z) {
-          std::size_t zdim0 = x->is_transposed()? x->dim(1) : x->dim(0);
-          std::size_t zdim1 = y->is_transposed()? y->dim(0) : y->dim(1);
+          std::size_t zdim0 = x->is_transposed() ? x->dim(1) : x->dim(0);
+          std::size_t zdim1 = y->is_transposed() ? y->dim(0) : y->dim(1);
           ::std::initializer_list<size_type> &&dims = {zdim0, zdim1};
           z = ::std::make_shared<Z>(
               ::std::move(dims), ten::storage_format::dense,
@@ -1548,8 +1582,8 @@ struct mul<X, Y, Z> : ::ten::functional::func {
       }
     } else if (xrank == 2 && yrank == 1) {
       // Matrix - vector multiplication
-      std::size_t xdim = x->is_transposed()? x->dim(0) : x->dim(1);
-      std::size_t otherdim = x->is_transposed()? x->dim(1) : x->dim(0);
+      std::size_t xdim = x->is_transposed() ? x->dim(0) : x->dim(1);
+      std::size_t otherdim = x->is_transposed() ? x->dim(1) : x->dim(0);
       if (xdim != y->size()) {
         ::std::cerr << "ten::functional::mul matrix vector incompatible input "
                        "shapes\n";
