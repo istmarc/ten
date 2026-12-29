@@ -25,10 +25,10 @@ An expression API class for representing unary and binary operations between ten
 
 ## Roadmap
 
+- [x] Save and load data (MTX, binary format)
 - [] Tensor broadcasting
 - [] Automatic differentiation
 - [] Sparse tensors
-- [] Save and load data (MTX, binary format)
 - [] Dataframe
 - [] Match and fuse operations
 - [] Inplace operations
@@ -39,7 +39,7 @@ An expression API class for representing unary and binary operations between ten
 
 ## Long term
 
-- [] Linear algebra and least squares
+- [x] Linear algebra and least squares
 - [] Stochastic processes
 - [] Combinatorics
 - [] Quasi random sequences
