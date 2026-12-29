@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "UnaryExpr.hxx"
+#include "BinaryExpr.hxx"
 
 int main(int argc, char **argv) {
 

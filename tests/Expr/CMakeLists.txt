@@ -1,5 +1,5 @@
 add_executable(TestExpr TestExpr.cxx)
-target_link_libraries(TestExpr gtest_main)
+target_link_libraries(TestExpr PRIVATE gtest_main ten BLAS::BLAS)
 
 target_include_directories(TestExpr
    PRIVATE
