@@ -98,8 +98,7 @@ testing::AssertionResult same_values(const A &a, const B &b,
 template <::ten::Tensor A, ::ten::Tensor B>
   requires(!detail::is_approximate_value_v<typename A::value_type> ||
            !detail::is_approximate_value_v<typename B::value_type>)
-testing::AssertionResult same_values(const A &a, const B &b,
-                                     double = 0.0) {
+testing::AssertionResult same_values(const A &a, const B &b, double = 0.0) {
   for (::ten::size_type i = 0; i < a.size(); ++i) {
     if (!(a[i] == b[i])) {
       return testing::AssertionFailure()
@@ -125,6 +124,53 @@ testing::AssertionResult equal(const A &a, const B &b, double tol = 1e-3) {
   }
 
   return same_values(a, b, tol);
+}
+
+// Compare values of two static tensors with identical dimensions
+template <typename T, typename U, std::size_t... Dims>
+testing::AssertionResult same_values(const ::ten::stensor<T, Dims...> &a,
+                                     const ::ten::stensor<U, Dims...> &b,
+                                     double tol = 1e-3) {
+
+  if constexpr (detail::is_approximate_value_v<T> ||
+                detail::is_approximate_value_v<U>) {
+
+    if (!(tol >= 0.0) || !std::isfinite(tol)) {
+      return testing::AssertionFailure()
+             << "Tolerance must be finite and non-negative, got " << tol;
+    }
+
+    using common_type = std::common_type_t<T, U>;
+
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      const common_type lhs = static_cast<common_type>(a[i]);
+      const common_type rhs = static_cast<common_type>(b[i]);
+
+      if (lhs == rhs)
+        continue;
+
+      const double difference = static_cast<double>(std::abs(lhs - rhs));
+
+      if (!(difference <= tol)) {
+        return testing::AssertionFailure()
+               << "Different values at linear index " << i << ": " << a[i]
+               << " and " << b[i] << " (absolute difference " << difference
+               << ", tolerance " << tol << ')';
+      }
+    }
+
+  } else {
+
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      if (!(a[i] == b[i])) {
+        return testing::AssertionFailure()
+               << "Different values at linear index " << i << ": " << a[i]
+               << " and " << b[i];
+      }
+    }
+  }
+
+  return testing::AssertionSuccess();
 }
 
 } // namespace ten::tests

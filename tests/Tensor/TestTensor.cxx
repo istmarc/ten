@@ -1,8 +1,9 @@
 #include <gtest/gtest.h>
 
+#include "Internals.hxx"
+#include "Types.hxx"
+#include "Storage.hxx"
 #include "Cast.hxx"
-#include "Traits.hxx"
-#include "Random.hxx"
 
 int main(int argc, char **argv) {
 

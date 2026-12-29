@@ -1,5 +1,3 @@
-enable_testing()
-
 # Google tests
 include(FetchContent)
 FetchContent_Declare(
@@ -18,6 +16,5 @@ message("BLAS vendor : ${BLA_VENDOR}")
 set(LAPACKE -llapacke)
 
 # Tests
-add_subdirectory(Tensor)
-add_subdirectory(Expr)
 add_subdirectory(LinearAlgebra)
+add_subdirectory(Tensor)

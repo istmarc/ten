@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "LinearAlgebra.hxx"
+#include "Substitution.hxx"
 
 int main(int argc, char **argv) {
 
