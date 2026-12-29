@@ -1,13 +1,6 @@
 # Project
 project(tencore LANGUAGES CXX)
 
-# Compiler options
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -march=native")
-
 # BLAS
 find_package(BLAS REQUIRED)
 message("BLAS linker flags : ${BLAS_LINKER_FLAGS}")
@@ -24,8 +17,13 @@ find_package(pybind11 CONFIG REQUIRED)
 
 pybind11_add_module(tencore ../../ten/tensor.cxx)
 
-target_link_libraries(tencore PRIVATE pybind11::module ${BLAS_LIBRARIES})
-target_link_libraries(tencore PRIVATE ${LAPACK_LIBRARIES} -llapacke)
+target_link_libraries(tencore PRIVATE
+    ten::ten
+    pybind11::module
+    ${BLAS_LIBRARIES}
+    ${LAPACK_LIBRARIES}
+    lapacke
+)
 
 install(TARGETS tencore DESTINATION lib)
 

@@ -30,21 +30,16 @@ private:
   size_type _size = 0;
   pointer _data = nullptr;
 
-  static constexpr bool supported_type =
-      std::is_nothrow_default_constructible_v<T> &&
-      std::is_nothrow_destructible_v<T>;
+  static constexpr bool supported_type = std::is_nothrow_destructible_v<T>;
 
   void release() noexcept {
     if (!_data)
       return;
-    if (std::is_same_v<T, std::string>) {
-      for (size_type i = _size; i > 0; --i) {
-        allocator_traits::destroy(_allocator, std::to_address(_data) + (i - 1));
-      }
-      allocator_traits::deallocate(_allocator, _data, _size);
-    } else {
-      delete[] _data;
+
+    for (size_type i = _size; i > 0; --i) {
+      allocator_traits::destroy(_allocator, std::to_address(_data) + (i - 1));
     }
+    allocator_traits::deallocate(_allocator, _data, _size);
 
     _data = nullptr;
     _size = 0;
@@ -58,18 +53,16 @@ public:
 
   explicit dense_storage(size_type size) noexcept : _size(size) {
     static_assert(supported_type,
-                  "dense_storage<T> requires nothrow default construction "
-                  "and nothrow destruction when exceptions are disabled");
+                  "dense_storage<T> requires nothrow destruction");
     if (_size == 0)
       return;
     if (_size > std::numeric_limits<std::size_t>::max() / sizeof(T))
       return;
-    _data = allocator_traits::allocate(_allocator, _size * sizeof(T));
-    if (std::is_same_v<T, std::string>) {
-      for (size_type i = 0; i < size; ++i) {
-        allocator_traits::construct(_allocator, std::to_address(_data) + i);
-      }
+    pointer data = allocator_traits::allocate(_allocator, _size);
+    for (size_type i = 0; i < size; ++i) {
+      allocator_traits::construct(_allocator, std::to_address(data) + i);
     }
+    _data = data;
   }
 
   ~dense_storage() { release(); }
