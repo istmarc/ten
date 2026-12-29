@@ -1,4 +1,4 @@
-#include "ten/ios/mtx.hxx"
+#include "ten/tensor.hxx"
 #include <ten/tensor>
 #include <ten/io>
 #include <ten/random>
@@ -17,7 +17,7 @@ auto mcmc(T xt, std::size_t n, T mu, T sigma) {
     return y + dist.sample();
   };
 
-  return ten::mcmc(0.f, n, f, g);
+  return ten::mcmc(xt, n, f, g);
 }
 
 template<typename T>
@@ -27,14 +27,19 @@ auto mcmc2(T xt, std::size_t n, T mu, T sigma) {
     return std::exp((-1. / (2 * sigma * sigma)) * (v*v));
   };
 
-  return ten::mcmc(0.f, n, f);
+  return ten::mcmc(xt, n, f);
 }
 
 int main() {
   constexpr std::size_t n = 1000;
+
   auto s = mcmc<float>(0., n, .5, 1.);
   std::cout << s << std::endl;
+  std::cout << "Mean = " << ten::mean(s).eval() << std::endl;
+  std::cout << "Std = " << ten::stddev(s).eval() << std::endl;
 
   auto s2 = mcmc2<float>(0., n, .5, 1.);
   std::cout << s2 << std::endl;
+  std::cout << "Mean = " << ten::mean(s2).eval() << std::endl;
+  std::cout << "Std = " << ten::stddev(s2).eval() << std::endl;
 }

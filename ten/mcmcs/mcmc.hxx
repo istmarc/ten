@@ -4,56 +4,68 @@
 #include "ten/distributions.hxx"
 #include <ten/tensor>
 
-namespace ten {
+#include <algorithm>
+#include <cmath>
 
-/// MCMC step
-template <typename T, class F, class G, class Distribution>
-T mcmc_step(T xt, F f, G g, Distribution &dist) {
-  // Sample x ~ g(x / xt)
-  T x = g(xt);
-  // Compute the acceptance probability
-  T a = f(x) / f(xt);
-  // Accept or reject
-  T u = dist.sample();
-  if (u <= a) {
+namespace ten {
+/// Metropolis-Hastings step
+/// log_q(from, to) returns log(q(to | from))
+template <typename T, class F, class G, class LogQ, class Distribution>
+T mcmc_step(T xt, F f, G g, LogQ log_q, Distribution &dist) {
+  const T x = g(xt);
+
+  // Log Metropolis-Hastings acceptance ratio
+  const T log_alpha =
+      std::log(f(x)) - std::log(f(xt)) + log_q(x, xt) - log_q(xt, x);
+
+  // Reject invalid acceptance ratios
+  if (std::isnan(log_alpha)) {
+    return xt;
+  }
+
+  const T log_u = std::log(dist.sample());
+
+  if (log_u < std::min(T{0}, log_alpha)) {
     return x;
   }
+
   return xt;
 }
 
-/// Markov Chain Monte Carlo
+/// Metropolis step for symmetric proposals
+template <typename T, class F, class G, class Distribution>
+T mcmc_step(T xt, F f, G g, Distribution &dist) {
+  const auto log_q = [](T, T) { return T{0}; };
+  return mcmc_step(xt, f, g, log_q, dist);
+}
+
+/// Markov Chain Monte Carlo for symmetric proposals
 template <typename T, class F, class G>
 ten::tensor<T> mcmc(T xt, std::size_t n, F f, G g, std::size_t burn = 0) {
+
   ten::tensor<T> sample({n});
-
   ten::uniform<T> dist;
-  T x;
 
-  for (std::size_t i = 0; i < burn; i++) {
-    x = mcmc_step(xt, f, g, dist);
-    if (xt != x) {
-      xt = x;
-    }
+  for (std::size_t i = 0; i < burn; ++i) {
+    xt = mcmc_step(xt, f, g, dist);
   }
 
-  std::size_t k = 0;
-  while (k < n) {
-    x = mcmc_step(xt, f, g, dist);
-    if (xt != x) {
-      sample[k] = x;
-      k++;
-      xt = x;
-    }
+  for (std::size_t i = 0; i < n; ++i) {
+    xt = mcmc_step(xt, f, g, dist);
+    sample[i] = xt;
   }
 
   return sample;
 }
 
-/// Markov Chain Monte Carlo without specifying g
+/// MCMC with a symmetric uniform random-walk proposal
 template <typename T, class F>
 ten::tensor<T> mcmc(T xt, std::size_t n, F f, std::size_t burn = 0) {
-  ten::uniform<T> dist(-1., 1.);
-  std::function<T(T)> g = [&dist](T y) { return y + dist.sample(); };
+
+  ten::uniform<T> proposal_dist(-1., 1.);
+
+  auto g = [&proposal_dist](T y) { return y + proposal_dist.sample(); };
+
   return mcmc(xt, n, f, g, burn);
 }
 
