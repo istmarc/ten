@@ -16,5 +16,6 @@ message("BLAS vendor : ${BLA_VENDOR}")
 set(LAPACKE -llapacke)
 
 # Tests
-add_subdirectory(LinearAlgebra)
 add_subdirectory(Tensor)
+add_subdirectory(Distributions)
+add_subdirectory(LinearAlgebra)

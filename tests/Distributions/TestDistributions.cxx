@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "Dist.hxx"
+#include "Distributions.hxx"
 
 int main(int argc, char **argv) {
 

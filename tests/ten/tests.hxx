@@ -2,6 +2,7 @@
 #define TEN_TESTS_TESTS_HXX
 
 #include <ten/tensor.hxx>
+#include <ten/stensor.hxx>
 
 #include <gtest/gtest.h>
 
