@@ -23,6 +23,37 @@ static void print_shape(std::ostream &os,
   }
 }
 
+// Recursively print a tensor
+template <class T>
+static void print_tensor_recursive(std::ostream &os, const tensor<T> &t,
+                                   std::vector<std::size_t> &indices,
+                                   const std::size_t axis) {
+
+  if (axis == t.rank()) {
+    os << t[indices];
+    return;
+  }
+
+  os << "[";
+
+  const std::size_t dim_size = t.dim(axis);
+  for (std::size_t i = 0; i < dim_size; ++i) {
+    if (i != 0) {
+      if (axis == t.rank() - 2) {
+        os << ",\n" << std::string(axis + 1, ' ');
+      } else if (axis == t.rank() - 3) {
+        os << ",\n" << std::string(axis + 1, ' ');
+      } else {
+        os << ", ";
+      }
+    }
+    indices[axis] = i;
+    print_tensor_recursive(os, t, indices, axis + 1);
+  }
+
+  os << "]";
+}
+
 /// Overload << operator for tensor
 template <class T>
 std::ostream &operator<<(std::ostream &os, const tensor<T> &t) {
@@ -77,7 +108,12 @@ std::ostream &operator<<(std::ostream &os, const tensor<T> &t) {
       }
     }
   } else {
-    std::cerr << "Cannot print tensor of rank " << rank << ".\n";
+    os << "tensor<" << ::ten::to_string<T>() << ",";
+    print_shape(os, t.shape());
+    os << ">\n";
+
+    std::vector<std::size_t> indices(rank, 0);
+    print_tensor_recursive(os, t, indices, 0);
   }
   return os;
 }
