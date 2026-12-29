@@ -8,10 +8,9 @@
 
 namespace ten::io {
 
-// FIXME Add support for serialization of const tensors
 template <class Tensor>
   requires(::ten::is_tensor<Tensor>::value)
-bool save(Tensor &t, std::string filename) {
+bool save(const Tensor &t, std::string filename) {
   size_t index = filename.rfind(".");
   if (index == -1) {
     filename.append(".ten");
