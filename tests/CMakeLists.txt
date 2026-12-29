@@ -18,4 +18,5 @@ set(LAPACKE -llapacke)
 # Tests
 add_subdirectory(Tensor)
 add_subdirectory(Distributions)
+add_subdirectory(Expr)
 add_subdirectory(LinearAlgebra)
