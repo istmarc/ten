@@ -1,11 +1,10 @@
 #ifndef TEN_LINALG
 #define TEN_LINALG
-
-// Lapack API
+#include <ten/kernels/blas_api.hxx>
 #include <ten/kernels/lapack_api.hxx>
-// Linear Algebra
 #include <ten/linalgebra/linalgebra.hxx>
 #include <ten/linalgebra/factorization.hxx>
 #include <ten/linalgebra/least_squares.hxx>
-
+#include <ten/linalgebra/nonlinear_least_squares.hxx>
+#include <ten/linalgebra/substitution.hxx>
 #endif

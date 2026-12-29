@@ -1,119 +1,130 @@
-#ifndef TENSEUR_TESTS_TESTS
-#define TENSEUR_TESTS_TESTS
+#ifndef TEN_TESTS_TESTS_HXX
+#define TEN_TESTS_TESTS_HXX
 
-#include <ten/types.hxx>
+#include <ten/tensor.hxx>
+
 #include <gtest/gtest.h>
+
+#include <cmath>
+#include <complex>
+#include <cstddef>
 #include <type_traits>
 
 namespace ten::tests {
-// Compare the value type of two tensors
-template <class A, class B>
-testing::AssertionResult same_value_type(const A &a, const B &b) {
-   using T = typename A::value_type;
-   using R = typename B::value_type;
-   if (!std::is_same_v<T, R>)
-      return testing::AssertionFailure()
-             << "Different value type " << ::ten::to_string<T>() << " and "
-             << ::ten::to_string<R>() << std::endl;
-   return testing::AssertionSuccess();
+
+namespace detail {
+
+template <class T>
+inline constexpr bool is_approximate_value_v =
+    std::is_floating_point_v<T> || ::ten::is_complex<T>::value;
+
+} // namespace detail
+
+// Compare the value types of two TEN tensors
+template <::ten::Tensor A, ::ten::Tensor B>
+testing::AssertionResult same_value_type(const A &, const B &) {
+  using lhs_type = typename A::value_type;
+  using rhs_type = typename B::value_type;
+
+  if constexpr (!std::is_same_v<lhs_type, rhs_type>) {
+    return testing::AssertionFailure()
+           << "Different value types: " << ::ten::to_string<lhs_type>()
+           << " and " << ::ten::to_string<rhs_type>();
+  }
+
+  return testing::AssertionSuccess();
 }
 
-// Compare the shape of two tensors
-template <class A, class B>
+// Compare the shapes of two TEN tensors
+template <::ten::Tensor A, ::ten::Tensor B>
 testing::AssertionResult same_shape(const A &a, const B &b) {
-   if (A::rank() != B::rank())
-      return testing::AssertionFailure() << "Different rank " << A::rank()
-                                         << " and " << B::rank() << std::endl;
+  if (a.rank() != b.rank()) {
+    return testing::AssertionFailure()
+           << "Different ranks: " << a.rank() << " and " << b.rank();
+  }
 
-   if (a.size() != b.size())
-      return testing::AssertionFailure() << "Different sizes " << a.size()
-                                         << " and " << b.size() << std::endl;
+  if (a.size() != b.size()) {
+    return testing::AssertionFailure()
+           << "Different element counts: " << a.size() << " and " << b.size();
+  }
 
-   for (size_t i = 0; i < A::rank(); i++)
-      if (a.dim(i) != b.dim(i))
-         return testing::AssertionFailure()
-                << "Different dimensions at index " << i << std::endl;
-   return testing::AssertionSuccess();
-}
-
-// Compare the shape of two static tensors
-template <class A, class B>
-   requires(::ten::is_stensor<A>::value && ::ten::is_stensor<B>::value)
-testing::AssertionResult same_shape(const A &a, const B &b) {
-   if (A::rank() != B::rank())
-      return testing::AssertionFailure() << "Different rank " << A::rank()
-                                         << " and " << B::rank() << std::endl;
-
-   if (A::static_size() != B::static_size())
+  for (::ten::size_type i = 0; i < a.rank(); ++i) {
+    if (a.dim(i) != b.dim(i)) {
       return testing::AssertionFailure()
-             << "Different sizes " << A::static_size() << " and "
-             << B::static_size() << std::endl;
+             << "Different dimensions at axis " << i << ": " << a.dim(i)
+             << " and " << b.dim(i);
+    }
+  }
 
-   // TODO Compare all static dimensions
-   return testing::AssertionSuccess();
+  return testing::AssertionSuccess();
 }
 
-// Compare the values of two floating point tensors
-template <class A, class B>
-   requires std::is_floating_point_v<typename A::value_type> &&
-            std::is_floating_point_v<typename B::value_type>
+// Compare floating-point and complex tensor values with an absolute tolerance
+template <::ten::Tensor A, ::ten::Tensor B>
+  requires(detail::is_approximate_value_v<typename A::value_type> &&
+           detail::is_approximate_value_v<typename B::value_type>)
 testing::AssertionResult same_values(const A &a, const B &b,
-                                     const double tol = 1e-3) {
-   for (size_t i = 0; i < a.size(); i++) {
-      auto val = std::abs(a[i] - b[i]);
-      if (static_cast<double>(val) > tol)
-         return testing::AssertionFailure()
-                << "Different values at index " << i;
-   }
-   return testing::AssertionSuccess();
+                                     double tol = 1e-3) {
+  if (!(tol >= 0.0) || !std::isfinite(tol)) {
+    return testing::AssertionFailure()
+           << "Tolerance must be finite and non-negative; got " << tol;
+  }
+
+  using common_type =
+      std::common_type_t<typename A::value_type, typename B::value_type>;
+
+  for (::ten::size_type i = 0; i < a.size(); ++i) {
+    const common_type lhs = static_cast<common_type>(a[i]);
+    const common_type rhs = static_cast<common_type>(b[i]);
+
+    if (lhs == rhs) {
+      continue;
+    }
+
+    const double difference = static_cast<double>(std::abs(lhs - rhs));
+
+    if (!(difference <= tol)) {
+      return testing::AssertionFailure()
+             << "Different values at linear index " << i << ": " << a[i]
+             << " and " << b[i] << " (absolute difference " << difference
+             << ", tolerance " << tol << ')';
+    }
+  }
+
+  return testing::AssertionSuccess();
 }
 
-// Compare the values of two integral tensors
-template <class A, class B>
-   requires std::is_integral_v<typename A::value_type> &&
-            std::is_integral_v<typename B::value_type>
-testing::AssertionResult same_values(const A &a, const B &b) {
-   for (size_t i = 0; i < a.size(); i++) {
-      if (a[i] != b[i])
-         return testing::AssertionFailure()
-                << "Different values at index " << i;
-   }
-   return testing::AssertionSuccess();
+// Compare integral and other non-approximate tensor values exactly
+template <::ten::Tensor A, ::ten::Tensor B>
+  requires(!detail::is_approximate_value_v<typename A::value_type> ||
+           !detail::is_approximate_value_v<typename B::value_type>)
+testing::AssertionResult same_values(const A &a, const B &b,
+                                     double = 0.0) {
+  for (::ten::size_type i = 0; i < a.size(); ++i) {
+    if (!(a[i] == b[i])) {
+      return testing::AssertionFailure()
+             << "Different values at linear index " << i << ": " << a[i]
+             << " and " << b[i];
+    }
+  }
+
+  return testing::AssertionSuccess();
 }
 
-// Compare two tensors
-template <class A, class B>
-   requires(::ten::is_dynamic_tensor<A>::value &&
-            ::ten::is_dynamic_tensor<B>::value)
-testing::AssertionResult equal(const A &a, const B &b, double eps = 1e-3) {
-   testing::AssertionResult r_type = same_value_type(a, b);
-   if (!r_type)
-      return r_type;
-   testing::AssertionResult r_shape = same_shape(a, b);
-   if (!r_shape)
-      return r_shape;
-   testing::AssertionResult r_values = same_values(a, b, eps);
-   if (!r_values)
-      return r_values;
+// Compare two TEN tensors: value type, shape, then values
+template <::ten::Tensor A, ::ten::Tensor B>
+testing::AssertionResult equal(const A &a, const B &b, double tol = 1e-3) {
+  const auto type_result = same_value_type(a, b);
+  if (!type_result) {
+    return type_result;
+  }
 
-   return testing::AssertionSuccess();
-}
+  const auto shape_result = same_shape(a, b);
+  if (!shape_result) {
+    return shape_result;
+  }
 
-// Compare two static tensors
-template <class A, class B>
-   requires(::ten::is_stensor<A>::value && ::ten::is_stensor<B>::value)
-testing::AssertionResult equal(const A &a, const B &b, double eps = 1e-3) {
-   testing::AssertionResult r_type = same_value_type(a, b);
-   if (!r_type)
-      return r_type;
-   testing::AssertionResult r_shape = same_shape(a, b);
-   if (!r_shape)
-      return r_shape;
-   testing::AssertionResult r_values = same_values(a, b, eps);
-   if (!r_values)
-      return r_values;
-
-   return testing::AssertionSuccess();
+  return same_values(a, b, tol);
 }
 
 } // namespace ten::tests

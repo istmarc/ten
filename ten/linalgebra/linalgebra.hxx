@@ -6,185 +6,187 @@
 #include <ten/linalgebra/factorization.hxx>
 #include <ten/types.hxx>
 
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <limits>
+
 namespace ten::linalg {
-
-/// Vector norms
+// Vector norm types
 enum class vector_norm { l2, l1, linf, lp };
+// Matrix norm types
+enum class matrix_norm { frobenius = 1, l1 = 2, linf = 3 };
 
-/// Norm of a vector
-template <Tensor V>
-typename V::value_type norm(const V &v,
-                            const vector_norm norm_type = vector_norm::l2) {
-  using value_type = V::value_type;
-
-  if (norm_type == vector_norm::l2) {
-    value_type r = value_type(0);
-    for (size_t i = 0; i < v.size(); i++) {
-      r += v[i] * v[i];
-    }
-    return std::sqrt(r);
+// Vector norm
+template <Tensor V> auto norm(const V &v, vector_norm kind = vector_norm::l2) {
+  using T = typename V::value_type;
+  using R = decltype(std::abs(T{}));
+  if (kind == vector_norm::l1) {
+    R s{};
+    for (size_t i = 0; i < v.size(); ++i)
+      s += std::abs(v[i]);
+    return s;
   }
-  if (norm_type == vector_norm::l1) {
-    value_type r = value_type(0);
-    for (size_t i = 0; i < v.size(); i++) {
-      r += std::abs(v[i]);
-    }
-    return r;
+  if (kind == vector_norm::linf) {
+    R s{};
+    for (size_t i = 0; i < v.size(); ++i)
+      s = std::max(s, static_cast<R>(std::abs(v[i])));
+    return s;
   }
-  if (norm_type == vector_norm::linf) {
-    value_type r = std::abs(v[0]);
-    for (size_t i = 1; i < v.size(); i++) {
-      r = std::max(r, std::abs(v[i]));
+  if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
+    return static_cast<R>(
+        kernels::blas::nrm2(static_cast<int32_t>(v.size()), v.data(), 1));
+  else {
+    R scale{}, ssq{1};
+    for (size_t i = 0; i < v.size(); ++i) {
+      R a = std::abs(v[i]);
+      if (a == R{})
+        continue;
+      if (scale < a) {
+        R q = scale / a;
+        ssq = R{1} + ssq * q * q;
+        scale = a;
+      } else {
+        R q = a / scale;
+        ssq += q * q;
+      }
     }
-    return r;
+    return scale == R{} ? R{} : scale * std::sqrt(ssq);
   }
 }
 
-template <Tensor V>
-typename V::value_type pnorm(const V &v, const size_t p = 2) {
-  using value_type = V::value_type;
-
-  if (p == 0) {
-    std::cerr << "Vector norm Lp: p is null" << std::endl;
-  }
-  value_type r = value_type(0);
-  for (size_t i = 0; i < v.size(); i++) {
-    r += std::pow(std::abs(v[i]), p);
-  }
-  r = std::pow(r, value_type(1) / value_type(p));
-  return r;
+// PNorm
+template <Tensor V> auto pnorm(const V &v, size_t p = 2) {
+  using R = decltype(std::abs(typename V::value_type{}));
+  if (!p)
+    return std::numeric_limits<R>::quiet_NaN();
+  R s{};
+  for (size_t i = 0; i < v.size(); ++i)
+    s += std::pow(std::abs(v[i]), static_cast<R>(p));
+  return std::pow(s, R{1} / static_cast<R>(p));
 }
 
-/// Matrix norms
-enum class matrix_norm {
-  frobenius = 1,
-  l1 = 2,
-  linf = 3,
-};
-
-/// Norm of a matrix
+// Norm
 template <Tensor M>
-typename M::value_type
-norm(const M &m, const matrix_norm norm_type = matrix_norm::frobenius) {
-  using value_type = M::value_type;
-
-  if (norm_type == matrix_norm::frobenius) {
-    value_type r = value_type(0);
-    for (size_t i = 0; i < m.size(); i++) {
-      r += std::abs(m[i]) * std::abs(m[i]);
-    }
-    return std::sqrt(r);
-  }
-
-  if (norm_type == matrix_norm::l1) {
-    size_t p = m.dim(0);
-    size_t q = m.dim(1);
-    value_type r = std::abs(m(0, 0));
-    for (size_t i = 1; i < p; i++) {
-      r += std::abs(m(i, 0));
-    }
-    for (size_t j = 1; j < q; j++) {
-      value_type s = std::abs(m(0, j));
-      for (size_t i = 1; i < p; i++) {
-        s += std::abs(m(i, j));
+auto norm(const M &m, matrix_norm kind = matrix_norm::frobenius) {
+  using T = typename M::value_type;
+  using R = decltype(std::abs(T{}));
+  const size_t rows = m.dim(0), cols = m.dim(1);
+  if (kind == matrix_norm::frobenius) {
+    R scale{}, ssq{1};
+    for (size_t i = 0; i < m.size(); ++i) {
+      R a = std::abs(m[i]);
+      if (a == R{})
+        continue;
+      if (scale < a) {
+        R q = scale / a;
+        ssq = R{1} + ssq * q * q;
+        scale = a;
+      } else {
+        R q = a / scale;
+        ssq += q * q;
       }
-      r = std::max(r, s);
     }
-    return r;
+    return scale == R{} ? R{} : scale * std::sqrt(ssq);
   }
-
-  if (norm_type == matrix_norm::linf) {
-    size_t p = m.dim(0);
-    size_t q = m.dim(1);
-    value_type r = std::abs(m(0, 0));
-    for (size_t j = 1; j < q; j++) {
-      r += std::abs(m(0, j));
-    }
-    for (size_t i = 1; i < p; i++) {
-      value_type s = std::abs(m(i, 0));
-      for (size_t j = 1; j < q; j++) {
+  R best{};
+  if (kind == matrix_norm::l1) {
+    for (size_t j = 0; j < cols; ++j) {
+      R s{};
+      for (size_t i = 0; i < rows; ++i)
         s += std::abs(m(i, j));
-      }
-      r = std::max(r, s);
+      best = std::max(best, s);
     }
-    return r;
+  } else {
+    for (size_t i = 0; i < rows; ++i) {
+      R s{};
+      for (size_t j = 0; j < cols; ++j)
+        s += std::abs(m(i, j));
+      best = std::max(best, s);
+    }
+  }
+  return best;
+}
+
+// Dot product
+template <Tensor V> auto dot(const V &a, const V &b) {
+  using T = typename V::value_type;
+  if (a.size() != b.size())
+    return T{};
+  if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
+    return kernels::blas::dot(static_cast<int>(a.size()), a.data(), 1, b.data(),
+                              1);
+  else if constexpr (ten::is_complex<T>::value)
+    return kernels::blas::dotc(static_cast<int32_t>(a.size()), a.data(), 1,
+                               b.data(), 1);
+  else {
+    T s{};
+    for (size_t i = 0; i < a.size(); ++i)
+      s += a[i] * b[i];
+    return s;
   }
 }
 
-/// dot(a, b)
-/// Dot porduct between two vectors
-template <Tensor V> typename V::value_type dot(V &a, V &b) {
-  size_t n = a.size();
-  return ten::kernels::blas::dot(n, a.data(), 1, b.data(), 1);
-}
-
-/// outer(a, b)
-/// Outer product between two vectors
-template <Tensor V> typename V::value_type outer(const V &a, const V &b) {
-  using value_type = typename V::value_type;
-  std::size_t n = a.size();
-  std::size_t m = b.size();
-  if (n != m) {
-    std::cerr << "Outer product, different vector sizes.";
-  }
-  ten::tensor<value_type> c({n, n});
-  for (std::size_t i = 0; i < n; i++) {
-    for (std::size_t j = 0; j < n; j++) {
-      c(i, j) = a[i] * b[j];
-    }
-  }
+// Outer product
+template <Tensor A, Tensor B> auto outer(const A &a, const B &b) {
+  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  const size_t m = a.size(), n = b.size();
+  auto c = ten::zeros<T>({m, n});
+  if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
+    kernels::blas::ger(static_cast<int32_t>(m), static_cast<int32_t>(n), T{1},
+                       a.data(), 1, b.data(), 1, c.data(),
+                       static_cast<int32_t>(m));
+  else
+    for (size_t i = 0; i < m; ++i)
+      for (size_t j = 0; j < n; ++j)
+        c(i, j) = a[i] * b[j];
   return c;
 }
 
-/// Compute the inverse of a matrix
-template <Tensor M> M inv(const M &a) {
-  if (a.dim(0) != a.dim(1)) {
-    std::cerr << "Matrix inverse: input is not square" << std::endl;
-  }
-
-  using value_type = M::value_type;
-  ten::tensor<value_type> x = a.copy();
-
-  auto layout = x.storage_order();
-  std::size_t m = x.dim(0);
-  std::size_t n = x.dim(1);
-  std::size_t lda = x.is_transposed() ? n : m;
-  ten::tensor<int32_t> ipiv({n});
-
-  ::ten::kernels::lapack::inv(layout, n, x.data(), lda, ipiv.data());
-
-  return x;
+// Inverse
+template <Tensor M> auto inv(const M &a) {
+  using T = typename M::value_type;
+  if (a.rank() != 2 || a.dim(0) != a.dim(1) || !a.dim(0))
+    return ten::tensor<T>::make_default();
+  const size_t n = a.dim(0);
+  ten::tensor<T> x({n, n});
+  ten::tensor<lapack_int> p({n});
+  for (size_t j = 0; j < n; ++j)
+    for (size_t i = 0; i < n; ++i)
+      x(i, j) = a(i, j);
+  auto info = kernels::lapack::getrf<T>(storage_order::col_major, n, n,
+                                        x.data(), n, p.data());
+  if (info)
+    return ten::tensor<T>::make_default();
+  info = kernels::lapack::getri<T>(storage_order::col_major, n, x.data(), n,
+                                   p.data());
+  return info == 0 ? x : ten::tensor<T>::make_default();
 }
 
 // Determinant
-template <Tensor M> typename M::value_type det(const M &m) {
-  using value_type = M::value_type;
-
-  auto [p, l, u] = ::ten::linalg::lu(m);
-
-  value_type d = 1.;
-  // Number of rows exchange
-  std::size_t n = 0;
-  // Find the determinant of p
-  for (std::size_t i = 0; i < m.dim(0); i++) {
-    if (p(i, i) == 0.) {
-      n += 1;
-    }
-  }
-  if (n % 2 == 1) {
-    d = -1;
-  }
-  // Multiply by det(l) and det(u)
-  for (std::size_t i = 0; i < m.dim(0); i++) {
-    d *= l(i, i) * u(i, i);
+template <Tensor M> auto det(const M &a) {
+  using T = typename M::value_type;
+  if (a.rank() != 2 || a.dim(0) != a.dim(1))
+    return T{};
+  const size_t n = a.dim(0);
+  if (!n)
+    return T{1};
+  ten::tensor<T> x({n, n});
+  ten::tensor<lapack_int> p({n});
+  for (size_t j = 0; j < n; ++j)
+    for (size_t i = 0; i < n; ++i)
+      x(i, j) = a(i, j);
+  if (kernels::lapack::getrf<T>(storage_order::col_major, n, n, x.data(), n,
+                                p.data()) != 0)
+    return T{};
+  T d{1};
+  for (size_t i = 0; i < n; ++i) {
+    d *= x(i, i);
+    if (p[i] != static_cast<lapack_int>(i + 1))
+      d = -d;
   }
   return d;
 }
-
-// TODO pinv
-
-// TODO Power
-
 } // namespace ten::linalg
 
 #endif
