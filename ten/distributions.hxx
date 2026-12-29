@@ -14,11 +14,10 @@ template <class T> class distribution {
   static_assert(std::is_floating_point_v<T>, "T must be a floating point.");
 };
 
-static std::random_device random_device;
-static std::mt19937 random_engine;
+inline std::mt19937 random_engine{std::random_device{}()};
 
-static void set_seed(size_t seed) {
-  ::ten::random_engine = decltype(::ten::random_engine)(seed);
+inline void set_seed(size_t seed) {
+  random_engine.seed(static_cast<std::mt19937::result_type>(seed));
 }
 
 /// \class uniform

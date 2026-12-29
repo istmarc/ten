@@ -9,16 +9,32 @@
 
 namespace ten {
 /// Metropolis-Hastings step
-/// log_q(from, to) returns log(q(to | from))
+/// log_q(from, to) = log(q(to | from))
 template <typename T, class F, class G, class LogQ, class Distribution>
 T mcmc_step(T xt, F f, G g, LogQ log_q, Distribution &dist) {
+  const T fx = f(xt);
+
+  // Positive target density
+  if (!(fx > T{0}) || !std::isfinite(fx)) {
+    return xt;
+  }
+
   const T x = g(xt);
+  const T fx_new = f(x);
 
-  // Log Metropolis-Hastings acceptance ratio
+  // Zero-density proposals
+  if (fx_new == T{0}) {
+    return xt;
+  }
+
+  // Negative or non-finite target densities
+  if (!(fx_new > T{0}) || !std::isfinite(fx_new)) {
+    return xt;
+  }
+
   const T log_alpha =
-      std::log(f(x)) - std::log(f(xt)) + log_q(x, xt) - log_q(xt, x);
+      std::log(fx_new) - std::log(fx) + log_q(x, xt) - log_q(xt, x);
 
-  // Reject invalid acceptance ratios
   if (std::isnan(log_alpha)) {
     return xt;
   }
@@ -30,6 +46,26 @@ T mcmc_step(T xt, F f, G g, LogQ log_q, Distribution &dist) {
   }
 
   return xt;
+}
+
+/// Metropolis-Hastings with an asymmetric proposal
+template <typename T, class F, class G, class LogQ>
+ten::tensor<T> mcmc(T xt, std::size_t n, F f, G g, LogQ log_q,
+                    std::size_t burn = 0) {
+
+  ten::tensor<T> sample({n});
+  ten::uniform<T> dist;
+
+  for (std::size_t i = 0; i < burn; ++i) {
+    xt = mcmc_step(xt, f, g, log_q, dist);
+  }
+
+  for (std::size_t i = 0; i < n; ++i) {
+    xt = mcmc_step(xt, f, g, log_q, dist);
+    sample[i] = xt;
+  }
+
+  return sample;
 }
 
 /// Metropolis step for symmetric proposals
