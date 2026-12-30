@@ -28,7 +28,7 @@ A simple example illustrating tensor creation, manipulation, and arithmetic:
 
 int main() {
     // Create a 3 × 3 tensor.
-    ten::matrix<double> A({3, 3});
+    ten::tensor<double> A({3, 3});
 
     // Initialize it.
     A = 1.0;
@@ -87,7 +87,7 @@ can be accessed using `row` and `col`:
 #include <ten/tensor>
 
 int main() {
-    ten::matrix<double> A({4, 4});
+    ten::tensor<double> A({4, 4});
 
     // Multidimensional indexing
     A(1, 2) = 3.14;
@@ -112,7 +112,7 @@ int main() {
     using ten::seq;
     using ten::last;
 
-    ten::matrix<double> A({5, 5});
+    ten::tensor<double> A({5, 5});
     A = 1.0;
 
     // Select a submatrix.
@@ -158,9 +158,9 @@ Matrix multiplication and element-wise operations are expressed using familiar o
 #include <ten/io>
 
 int main() {
-    auto A = ten::range<ten::matrix<double>>({2, 3});
-    auto B = ten::range<ten::matrix<double>>({3, 4});
-    auto C = ten::range<ten::matrix<double>>({2, 4});
+    auto A = ten::range<double>({2, 3});
+    auto B = ten::range<double>({3, 4});
+    auto C = ten::range<double>({2, 4});
 
     // Matrix multiplication followed by addition
     C = A * B + C;
@@ -196,7 +196,7 @@ Solve [Ax=b] using a QR-based solver:
 #include <ten/linalg>
 
 int main() {
-    ten::matrix<double> A(
+    ten::tensor<double> A(
         {3, 3},
         {3.0, 2.0, -1.0,
          2.0, -2.0, 0.5,
@@ -225,7 +225,7 @@ int main() {
 #include <ten/linalg>
 
 int main() {
-    auto A = ten::range<ten::matrix<double>>({4, 4});
+    auto A = ten::range<double>({4, 4});
 
     auto [Q, R] = ten::linalg::qr(A);
 
