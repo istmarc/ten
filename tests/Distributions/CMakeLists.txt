@@ -1,5 +1,5 @@
 add_executable(TestDistributions TestDistributions.cxx)
-target_link_libraries(TestDistributions gtest_main)
+target_link_libraries(TestDistributions gtest_main ten::ten)
 
 target_include_directories(TestDistributions
    PRIVATE

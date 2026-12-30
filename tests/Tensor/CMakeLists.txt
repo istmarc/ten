@@ -1,6 +1,6 @@
 add_executable(TestTensor TestTensor.cxx)
 
-target_link_libraries(TestTensor gtest_main)
+target_link_libraries(TestTensor gtest_main ten::ten)
 
 target_include_directories(TestTensor
    PRIVATE

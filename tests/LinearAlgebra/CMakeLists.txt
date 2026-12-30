@@ -1,6 +1,6 @@
 add_executable(TestLinearAlgebra TestLinearAlgebra.cxx)
 
-target_link_libraries(TestLinearAlgebra gtest_main ${BLAS_LIBRARIES} ${LAPACKE})
+target_link_libraries(TestLinearAlgebra gtest_main ten::ten ${BLAS_LIBRARIES} ${LAPACKE})
 
 target_include_directories(TestLinearAlgebra
    PRIVATE
