@@ -65,11 +65,11 @@ enum class gd_variant { fixed_step, backtracking };
 struct gradient_descent_options {
   gd_variant variant = gd_variant::backtracking;
 
-  std::size_t max_iterations = 10000;
-  double tolerance = 1e-8;
+  std::size_t max_iterations = 50000;
+  double tolerance = 1e-5;
 
   // Fixed-step learning rate
-  double step_size = 1e-3;
+  double step_size = 0.1;
 
   // Initial learning rate for backtracking
   double initial_step = 1.0;
@@ -142,19 +142,26 @@ private:
     const auto &opt = _gd_options;
 
     if (opt.max_iterations == 0 || !std::isfinite(opt.tolerance) ||
-        opt.tolerance <= 0.0 || !std::isfinite(opt.step_size) ||
-        opt.step_size <= 0.0 || !std::isfinite(opt.initial_step) ||
-        opt.initial_step <= 0.0 || !std::isfinite(opt.backtracking_factor) ||
-        opt.backtracking_factor <= 0.0 || opt.backtracking_factor >= 1.0 ||
-        !std::isfinite(opt.armijo_constant) || opt.armijo_constant <= 0.0 ||
-        opt.armijo_constant >= 1.0 || opt.max_line_search_iterations == 0)
+        opt.tolerance <= 0.0)
       return false;
+
+    if (opt.variant == gd_variant::fixed_step) {
+      if (!std::isfinite(opt.step_size) || opt.step_size <= 0.0)
+        return false;
+    } else {
+      if (!std::isfinite(opt.initial_step) || opt.initial_step <= 0.0 ||
+          !std::isfinite(opt.backtracking_factor) ||
+          opt.backtracking_factor <= 0.0 || opt.backtracking_factor >= 1.0 ||
+          !std::isfinite(opt.armijo_constant) || opt.armijo_constant <= 0.0 ||
+          opt.armijo_constant >= 1.0 || opt.max_line_search_iterations == 0)
+        return false;
+    }
 
     const double inv_m = 1.0 / static_cast<double>(m);
 
     _beta = tensor<T>({n});
 
-    tensor<T> residual({m});
+    tensor<double> residual({m});
     tensor<T> gradient({n});
     tensor<T> candidate({n});
 
@@ -183,7 +190,7 @@ private:
         double r = -static_cast<double>(y[i]);
         for (std::size_t j = 0; j < n; ++j)
           r += static_cast<double>(X(i, j)) * static_cast<double>(_beta[j]);
-        residual[i] = static_cast<T>(r);
+        residual[i] = r;
       }
 
       // Compute gradient: g = X^T r / m
@@ -193,7 +200,7 @@ private:
       for (std::size_t j = 0; j < n; ++j) {
         double g = 0.0;
         for (std::size_t i = 0; i < m; ++i)
-          g += static_cast<double>(X(i, j)) * static_cast<double>(residual[i]);
+          g += static_cast<double>(X(i, j)) * residual[i];
         g *= inv_m;
         if (!std::isfinite(g))
           return false;
@@ -389,12 +396,10 @@ public:
     return _gd_iterations;
   }
 
-  [[nodiscard]] double gradient_error() const noexcept {
-    return _gd_error;
-  }
+  [[nodiscard]] double gradient_error() const noexcept { return _gd_error; }
 
   [[nodiscard]] const gradient_descent_options &
-    gradient_options() const noexcept {
+  gradient_options() const noexcept {
     return _gd_options;
   }
 };
