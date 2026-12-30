@@ -162,7 +162,7 @@ private:
     _beta = tensor<T>({n});
 
     tensor<double> residual({m});
-    tensor<T> gradient({n});
+    tensor<double> gradient({n});
     tensor<T> candidate({n});
 
     // J(beta) = ||X beta - y||^2 / (2m)
@@ -204,7 +204,7 @@ private:
         g *= inv_m;
         if (!std::isfinite(g))
           return false;
-        gradient[j] = static_cast<T>(g);
+        gradient[j] = g;
         gradient_norm_squared += g * g;
         const double b = static_cast<double>(_beta[j]);
         beta_norm_squared += b * b;
@@ -230,8 +230,8 @@ private:
         const double step = opt.step_size;
 
         for (std::size_t j = 0; j < n; ++j) {
-          const double value = static_cast<double>(_beta[j]) -
-                               step * static_cast<double>(gradient[j]);
+          const double value =
+              static_cast<double>(_beta[j]) - step * gradient[j];
 
           if (!std::isfinite(value))
             return false;
@@ -239,7 +239,8 @@ private:
           candidate[j] = static_cast<T>(value);
         }
 
-        _beta = candidate;
+        for (std::size_t j = 0; j < n; ++j)
+          _beta[j] = candidate[j];
         loss = objective(_beta);
 
         if (!std::isfinite(loss))
@@ -255,9 +256,8 @@ private:
              ++trial) {
 
           for (std::size_t j = 0; j < n; ++j) {
-            candidate[j] =
-                static_cast<T>(static_cast<double>(_beta[j]) -
-                               step * static_cast<double>(gradient[j]));
+            candidate[j] = static_cast<T>(static_cast<double>(_beta[j]) -
+                                          step * gradient[j]);
           }
 
           const double candidate_loss = objective(candidate);
@@ -266,7 +266,9 @@ private:
               candidate_loss <=
                   loss - opt.armijo_constant * step * gradient_norm_squared) {
 
-            _beta = candidate;
+            for (std::size_t j = 0; j < n; ++j)
+              _beta[j] = candidate[j];
+
             loss = candidate_loss;
             accepted = true;
             break;

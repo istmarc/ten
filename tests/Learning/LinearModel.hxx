@@ -18,7 +18,11 @@ void check_linear_regression(ten::ml::lm_method method,
   ten::tensor<T> y({4}, {T(1), T(3), T(5), T(7)});
 
   ten::ml::linear_model<T> model(method);
-  model.fit(x, y);
+  bool fitres = model.fit(x, y);
+
+  ASSERT_TRUE(fitres);
+  ASSERT_TRUE(model.is_fitted());
+  EXPECT_EQ(model.info(), 0);
 
   const auto beta = model.coef();
   ASSERT_EQ(beta.rank(), 1);
@@ -86,16 +90,15 @@ TEST(LinearModel, FitSVDWithFloat) {
 }
 
 // Gradient descent
-/*
 TEST(LinearModel, FitGradientDescent) {
-  ten::tests::learning::check_linear_regression<double>(
-      ten::ml::lm_method::gd, 1e-4);
+  ten::tests::learning::check_linear_regression<double>(ten::ml::lm_method::gd,
+                                                        1e-4);
 }
 
 TEST(LinearModel, FitGradientDescentFloat) {
-  ten::tests::learning::check_linear_regression<float>(
-      ten::ml::lm_method::gd, 1e-3);
-}*/
+  ten::tests::learning::check_linear_regression<float>(ten::ml::lm_method::gd,
+                                                       1e-3);
+}
 
 // Multiple features
 TEST(LinearModel, FitMultipleFeaturesQR) {
