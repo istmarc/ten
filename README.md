@@ -2,8 +2,6 @@
 
 **Ten** is a header-only C++26 library for high-performance numerical computing. It provides multidimensional tensors, mathematical expressions, linear algebra, and numerical algorithms through a modern C++ interface. It is built around efficient tensor storage and optimized computational kernels.
 
----
-
 ## Highlights
 
 - **Modern C++26:** templates, concepts, and compile-time abstractions
@@ -125,8 +123,6 @@ int main() {
 }
 ```
 
----
-
 ## Mathematical expressions
 
 Unary and binary expression objects allow mathematical operations to be composed before evaluation.
@@ -171,7 +167,6 @@ int main() {
 
 TEN distinguishes matrix multiplication, matrix-vector multiplication, and element-wise operations according to operand types and dimensions.
 
----
 
 ## Linear algebra
 
@@ -238,7 +233,6 @@ int main() {
 
 Ten supports several approaches to linear least-squares problems, including QR, LU, and SVD-based solvers.
 
----
 
 ## Machine learning
 
@@ -271,8 +265,6 @@ int main() {
 
 The linear model supports QR, LU, SVD, and gradient-descent solver choices. Gradient descent provides fixed-step and backtracking variants.
 
----
-
 ## Additional mathematical tools
 
 Ten also provides components for a broader range of numerical and mathematical applications.
@@ -287,8 +279,6 @@ Ten also provides components for a broader range of numerical and mathematical a
 | Machine learning   | Linear and polynomial regression              |
 | Numerical analysis | Linear and nonlinear least-squares            |
 | Python             | Python bindings through tenpy                 |
-
----
 
 ## Installation
 
@@ -347,8 +337,6 @@ cmake -S . -B build \
 cmake --build build -j
 ```
 
----
-
 ## Python bindings
 
 Ten provides a Python binding project:
@@ -356,8 +344,6 @@ Ten provides a Python binding project:
 [**tenpy — Python bindings for TEN**](https://github.com/istmarc/tenpy)
 
 The bindings aim to make Ten's numerical functionality accessible from Python while retaining its C++ implementation
-
----
 
 ## Project direction
 
@@ -373,8 +359,6 @@ Areas of ongoing development include:
 - Expanded documentation and examples
 
 See the repository for the current implementation and development status.
-
----
 
 ## Contributing
 
