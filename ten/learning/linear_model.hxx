@@ -109,7 +109,7 @@ public:
   ///
   /// Returns true on success and false on invalid input or
   /// solver failure
-  [[nodiscard]] bool fit(const tensor<T> &x, const tensor<T> &y,
+  [[maybe_unused]] bool fit(tensor<T> &x, const tensor<T> &y,
                          bool fitted = true) {
 
     // Reset the previous model state.
@@ -163,7 +163,7 @@ public:
   }
 
   /// Predict output values
-  [[nodiscard]] tensor<T> predict(const tensor<T> &x) const {
+  [[nodiscard]] tensor<T> predict(const tensor<T> &x) {
 
     if (!_is_fitted)
       return tensor<T>::make_default();
