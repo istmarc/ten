@@ -1,219 +1,394 @@
-# ten
+# Ten — High-Performance C++ Tensor & Numerical Computing Library
 
-ten is a header only C++26 dynamic tensor library designed for high performance numerical computations, prioritizing speed above all else. It assume that the user will ensure the correctness of their program. Exception handling and bounds checking are disabled to minimize overhead. This makes it ideal for applications where computational efficiency is the goal.
+**Ten** is a header-only C++26 library for high-performance numerical computing. It provides multidimensional tensors, mathematical expressions, linear algebra, and numerical algorithms through a modern C++ interface. It is built around efficient tensor storage and optimized computational kernels.
 
-## Tensor classes
+\<p align="center">
+&#x20; \<strong>Modern C++ · Multidimensional Tensors · Lazy Expressions · Numerical Linear Algebra · Machine Learning \</strong>
+\</p>
 
-The library is build around a core tensor class `tensor<T>` that provide efficient storage (column major and row major) and manipulation of multidimensional arrays through operator overloading. Operations are implemented using techniques such as SIMD instructions and cache friendly memory access. Error handling is minimized, instead of throwing exceptions, the library relies on the user to validate inputs and manage potential issues. Other classes such as `sparse_tensor<T>`, `diagonal<T>`, `view<T>`, `col<T>`, and `row<T>` are implemented.
+---
 
-## Expressions API
+## Highlights
 
-An expression API class for representing unary and binary operations between tensors is planned to be implemented. Its inspired by compiler optimization techniques and passes. It will make it possible to do expression matching at compile time and fuse some opeations, for examples a basic call to gemm can be written as `c = a * b + c`, it will be lowered to `gemm(1.0, a, b, 1.0, c);` instead of writing `c.noalis() = a * b + c` as in most numerical libraries. Also unary operation will be lowered to inplace operations whenever that's possible. For example `x = ten::sqrt(x)` will be lowered to an inplace operation `inplace_sqrt(x)`.
+- **Modern C++26:** templates, concepts, and compile-time abstractions
+- **Dynamic multidimensional tensors:** vectors, matrices, and higher-dimensional arrays
+- **Efficient storage:** column-major and row-major layouts
+- **Expression API:** compose unary and binary operations with lazy evaluation
+- **Linear algebra:** matrix products, factorizations, linear systems, and least-squares solvers
+- **BLAS/LAPACK integration:** for optimized numerical libraries
+- **Numerical utilities:** random number generation, probability distributions, sorting, and more
+- **Machine learning components:** linear models and related numerical algorithms
+- **Python integration:** bindings through [tenpy](https://github.com/istmarc/ten)
 
-## Features
+## Quick start
 
-- [x] Multi dimensional dynamic arrays
-- [x] Special matrices (diagonal, triangular, transposed, ...)
-- [x] BLAS and LAPACK backend for high performance numerical linear algebra
-- [x] Lazy evaluation of expressions
-- [x] Factory functions (fill, ones, zeros, range, linear)
-- [x] Probability distributions and random numbers generation
-- [x] Generate automatic python bindings ([tenpy](https://github.com/istmarc/tenpy))
-- [x] Tensor views and slicing
-- [x] Sorting
-- [x] Chain expressions
+A simple example illustrating tensor creation, manipulation, and arithmetic:
 
-## Roadmap
+```cpp
+#include <iostream>
 
-- [x] Save and load data (MTX, binary format)
-- [] Tensor broadcasting
-- [] Automatic differentiation
-- [] Sparse tensors
-- [] Dataframe
-- [] Match and fuse operations
-- [] Inplace operations
-- [] CI/CD with tests
-- [] Python documentation
-- [] C++ doygen documentation
-- [] C++ API documentation
-
-## Long term
-
-- [x] Linear algebra and least squares
-- [] Stochastic processes
-- [] Combinatorics
-- [] Quasi random sequences
-- [] Statistics and hypothesis testing
-- [] Optimization
-- [] Machine learning
-- [] Basic feed forward neural networks
-- [] Neural netowrks (Convolution, RNNs, LSTM, ...)
-- [] Ordinary differential equations (ODEs)
-- [] Partial differential equations (PDEs)
-- [] Time series
-
-## Requirements
-
-- Compiler with C++26 support (Testing with Clang)
-
-- CMake
-
-- [Optional but right now required] BLAS library (OpenBlas or BLIS)
-
-- [Optional] LAPACKE for linear algebra
-
-# Examples
-
-- Tensors
-
-```c++
 #include <ten/tensor>
+#include <ten/io>
 
 int main() {
-    // Uninitialized tensors
-    ten::tensor<float> x({2, 3, 4});
-    // Assign and access indices
-    x(0, 1, 2) = 3.0f;
-    std::cout << x(0, 1, 2) << std::endl;
-    // Access linear indices
-    x[20] = 1.0f;
+    // Create a 3 × 3 tensor.
+    ten::matrix<double> A({3, 3});
+
+    // Initialize it.
+    A = 1.0;
+
+    // Modify individual elements.
+    A(0, 0) = 4.0;
+    A(1, 1) = 5.0;
+    A(2, 2) = 6.0;
+
+    // Create another matrix.
+    auto B = ten::ones<double>({3, 3});
+
+    // Perform arithmetic.
+    auto C = A + B;
+
+    std::cout << "A:\n" << A << '\n';
+    std::cout << "B:\n" << B << '\n';
+    std::cout << "C:\n" << C << '\n';
 }
 ```
 
-- Default float tensors
+## Tensor computing
 
-```c++
+The central abstraction is `ten::tensor<T>`, a dynamically sized multidimensional array.
+The library provides also convenient tensor types and specialized structures.
+
+```cpp
 #include <ten/tensor>
 #include <ten/random>
 
 int main() {
-    // Uninitialized float32 tensor
-    constexpr std::size_t n = 3;
-    ten::tensor x({n, n});
-    // Initialize
-    auto zeros = ten::zeros({n, n})
-    auto ones = ten::ones({n, n});
-    auto fill = ten::fill({n, n}, .5);
-    auto lin = ten::linear({n, n}, 0., 1.);
-    // Random
-    auto norm = ten::rand_norm({n, n});
-    auto unif = ten::rand_unif({n, n});
+    // Dynamic tensors.
+    ten::tensor<double> A({100, 100});
+    ten::tensor<float> B({100, 100, 10});
+
+    // Factory functions.
+    auto Z = ten::zeros<double>({100, 100});
+    auto O = ten::ones<double>({100, 100});
+    auto F = ten::fill<double>({100, 100}, 0.5);
+
+    // Sequences.
+    auto R = ten::range<double>({100});
+
+    // Random tensors.
+    auto U = ten::rand_unif<double>({100, 100});
+    auto N = ten::rand_norm<double>({100, 100});
 }
 ```
 
-- Slicing, assignment, rows and columns
+### Storage and indexing
 
-```c++
+The library supports column-major and row-major storage layouts. Rows and columns 
+can be accessed using `row` and `col`:
+
+```cpp
 #include <ten/tensor>
-#include <ten/io>
 
 int main() {
-    ten::tensor<float> x({3, 3});
-    // Assign a single value
-    x = 1.0f;
-    // Row and columns can be accessed using col and row
-    x.row(0) = 2.0f;
-    x.col(0) = 3.0f;
-    std::cout << x << std::endl;
-    // Slicing using sequences
+    ten::matrix<double> A({4, 4});
+
+    // Multidimensional indexing
+    A(1, 2) = 3.14;
+
+    // Linear indexing
+    A[0] = 1.0;
+
+    // Rows and columns
+    A.row(0) = 2.0;
+    A.col(1) = 3.0;
+}
+```
+
+### Slicing and views
+
+Tensor sections can be accessed through sequences and multidimensional indexing.
+
+```cpp
+#include <ten/tensor>
+
+int main() {
     using ten::seq;
     using ten::last;
-    auto slice = x(seq(1, last), seq(1, 2));
-    slice = .3f;
-    std::cout << x << std::endl;
-    // Slicing using multidimensional sequences ten::mdseq
-    using ten::mdseq;
-    auto index = mdseq(seq(0, last), seq(0));
-    auto second_slice = x[index];
-    second_slice = .5f;
+
+    ten::matrix<double> A({5, 5});
+    A = 1.0;
+
+    // Select a submatrix.
+    auto block = A(seq(1, 4), seq(1, 4));
+
+    block = 2.0;
+
+    // Select a column.
+    auto column = A[ten::mdseq(seq(0, last), seq(2))];
 }
 ```
 
-- Gemm with expressions matching
+---
 
-```c++
+## Mathematical expressions
+
+Unary and binary expression objects allow mathematical operations to be composed before evaluation.
+Instead of manually creating intermediate tensors for every operation, expressions can be chained:
+
+```cpp
 #include <ten/tensor>
 #include <ten/io>
 
 int main() {
-   auto a = ten::range<float>({3, 3});
-   auto b = ten::range<float>({3, 3});
-   auto c = ten::range<float>({3, 3});
+    auto x = ten::range<ten::vector<double>>({10});
 
-   c = a * b + c;
-   std::cout << c << std::endl;
+    // Compose unary and binary expressions
+    auto expression = ten::sqrt(2.0 * x + 1.0);
+
+    // Evaluate the expression.
+    auto result = expression.eval();
+
+    std::cout << result << '\n';
 }
 ```
 
-- QR factorization
+### Matrix expressions
 
-```c++
+Matrix multiplication and element-wise operations are expressed using familiar operators
+
+```cpp
+#include <ten/tensor>
+#include <ten/io>
+
+int main() {
+    auto A = ten::range<ten::matrix<double>>({2, 3});
+    auto B = ten::range<ten::matrix<double>>({3, 4});
+    auto C = ten::range<ten::matrix<double>>({2, 4});
+
+    // Matrix multiplication followed by addition
+    C = A * B + C;
+
+    std::cout << C << '\n';
+}
+```
+
+TEN distinguishes matrix multiplication, matrix-vector multiplication, and element-wise operations according to operand types and dimensions.
+
+---
+
+## Linear algebra
+
+A linear algebra interface backed by BLAS and LAPACK is available.
+
+The library includes routines for:
+
+- Matrix and vector operations
+- Matrix norms and vector norms
+- Linear system solving
+- LU, QR, Cholesky and SVD factorization
+- Linear and nonlinear least-squares problems
+
+### Solve a linear system
+
+Solve [Ax=b] using a QR-based solver:
+
+```cpp
+#include <iostream>
+
 #include <ten/tensor>
 #include <ten/linalg>
 
 int main() {
-   auto a = ten::range<float>({4, 4});
-   auto [q, r] = ten::linalg::qr(a);
+    ten::matrix<double> A(
+        {3, 3},
+        {3.0, 2.0, -1.0,
+         2.0, -2.0, 0.5,
+         -1.0, 4.0, -1.0});
 
-   std::cout << q << std::endl;
-   std::cout << r << std::endl;
+    ten::vector<double> b(
+        {3}, {1.0, -2.0, 0.0});
+
+    ten::linalg::linear_system<double> solver(
+        ten::linalg::ls_options{ten::linalg::ls_method::qr});
+
+    solver.solve(A, b);
+
+    auto x = solver.solution();
+
+    std::cout << "Solution:\n" << x << '\n';
 }
 ```
 
-# Building and install ten
+### QR factorization
 
-```shell
-mkdir build
-cd build
-cmake .. -DCMAKE_CXX_COMPILER=clang++
-cmake --build . --
-make install
+```cpp
+#include <iostream>
+
+#include <ten/tensor>
+#include <ten/linalg>
+
+int main() {
+    auto A = ten::range<ten::matrix<double>>({4, 4});
+
+    auto [Q, R] = ten::linalg::qr(A);
+
+    std::cout << "Q:\n" << Q << '\n';
+    std::cout << "R:\n" << R << '\n';
+}
 ```
 
-A CMake project can then use:
+### Least-squares problems
+
+Ten supports several approaches to linear least-squares problems, including QR, LU, and SVD-based solvers.
+
+---
+
+## Machine learning
+
+Ten includes machine learning algorithms (linear regression and polynomial regression)
+
+### Linear regression
+
+```cpp
+#include <iostream>
+
+#include <ten/tensor>
+#include <ten/ml>
+
+int main() {
+    ten::vector<double> x({4}, {0.0, 1.0, 2.0, 3.0});
+
+    ten::vector<double> y({4}, {1.0, 3.0, 5.0, 7.0});
+
+    ten::ml::linear_model<double> model;
+
+    if (model.fit(x, y)) {
+        std::cout << "Coefficients:\n";
+        std::cout << model.coef() << '\n';
+
+        std::cout << "Predictions:\n";
+        std::cout << model.fitted() << '\n';
+    }
+}
+```
+
+The linear model supports QR, LU, SVD, and gradient-descent solver choices. Gradient descent provides fixed-step and backtracking variants.
+
+---
+
+## Additional mathematical tools
+
+Ten also provides components for a broader range of numerical and mathematical applications.
+
+| Area               | Components                                    |
+| ------------------ | --------------------------------------------- |
+| Tensor operations  | Sorting, slicing, views, and reductions       |
+| Random numbers     | Random tensor generation                      |
+| Probability        | Probability distributions                     |
+| Statistics         | Histogram and statistical operations          |
+| Graphs             | Graph representations and data structures     |
+| Machine learning   | Linear and polynomial regression              |
+| Numerical analysis | Linear and nonlinear least-squares            |
+| Python             | Python bindings through tenpy                 |
+
+---
+
+## Installation
+
+### Requirements
+
+- C++26-compatible compiler (GCC 15 or newer, Clang 19 or newer)
+- CMake 3.25 or newer
+- BLAS and CBLAS development headers
+- LAPACK for the corresponding linear algebra functionality
+
+### Build and install
+
+```bash
+git clone https://github.com/istmarc/ten.git
+cd ten
+
+cmake -S . -B build \
+    -DCMAKE_CXX_COMPILER=clang++
+
+cmake --build build -j
+cmake --install build
+```
+
+### Use Ten in a CMake project
 
 ```cmake
 find_package(ten CONFIG REQUIRED)
-target_link_libraries(my_target PRIVATE ten::ten)
+
+add_executable(my_application main.cxx)
+
+target_link_libraries(my_application
+    PRIVATE ten::ten
+)
 ```
 
-## Build the examples
+TEN is distributed as a header-only interface library.
 
-```shell
-mkdir build-examples
-cd build-examples
-cmake .. -DCMAKE_CXX_COMPILER=clang++ -DTEN_EXAMPLES=ON
-cmake --build . --
+### Build options
+
+| Option                    | Description                    | Default |
+| ------------------------- | ------------------------------ | ------- |
+| `TEN_BLAS`                | Enable BLAS integration        | `ON`    |
+| `TEN_NATIVE_OPTIMIZATION` | Enable native CPU optimization | `ON`    |
+| `TEN_TESTS`               | Build the test suite           | `OFF`   |
+| `TEN_EXAMPLES`            | Build examples                 | `OFF`   |
+| `TEN_DOCS`                | Build documentation            | `OFF`   |
+| `TEN_PYTHON`              | Build Python bindings          | `OFF`   |
+
+For example:
+
+```bash
+cmake -S . -B build \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DTEN_TESTS=ON
+
+cmake --build build -j
 ```
 
-## Build the tests
+---
 
-```shell
-mkdir build-tests
-cd build-tests
-cmake .. -DCMAKE_CXX_COMPILER=clang++ -DTEN_TESTS=ON
-cmake --build . --
-```
+## Python bindings
 
-## Build the docs
+Ten provides a Python binding project:
 
-```shell
-mkdir build-docs
-cd build-docs
-cmake .. -DCMAKE_CXX_COMPILER=clang++ -DTEN_DOCS=ON
-cmake --build . --
-```
-## Build and install the python bindings
+[**tenpy — Python bindings for TEN**](https://github.com/istmarc/tenpy)
 
-**Required libraries**:
-- BLAS (Openblas or BLIS)
-- LAPACK
+The bindings aim to make Ten's numerical functionality accessible from Python while retaining its C++ implementation
 
-```shell
-mkdir build-bindings
-cd build-bindings
-cmake .. -DCMAKE_CXX_COMPILER=clang++ -DTEN_PYTHON=ON
-cmake --build . --
-sudo make install
-```
+---
+
+## Project direction
+
+Areas of ongoing development include:
+
+- More advanced tensor operations and broadcasting
+- Expression optimization and operation fusion
+- Automatic differentiation
+- Sparse tensors
+- Expanded statistical and machine-learning algorithms
+- Numerical optimization
+- Differential-equation solvers
+- Expanded documentation and examples
+
+See the repository for the current implementation and development status.
+
+---
+
+## Contributing
+
+Contributions, bug reports, performance improvements, and suggestions are welcome.
+
+- Report bugs through [GitHub Issues](https://github.com/istmarc/ten/issues).
+- Explore the source code and examples.
+- Submit improvements through pull requests.
+
+## License
+
+See the repository's license file for licensing terms.
 
