@@ -2,10 +2,6 @@
 
 **Ten** is a header-only C++26 library for high-performance numerical computing. It provides multidimensional tensors, mathematical expressions, linear algebra, and numerical algorithms through a modern C++ interface. It is built around efficient tensor storage and optimized computational kernels.
 
-\<p align="center">
-&#x20; \<strong>Modern C++ · Multidimensional Tensors · Lazy Expressions · Numerical Linear Algebra · Machine Learning \</strong>
-\</p>
-
 ---
 
 ## Highlights
