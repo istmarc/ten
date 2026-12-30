@@ -2,6 +2,7 @@
 
 #include "LinearAlgebra.hxx"
 #include "Substitution.hxx"
+#include "Factorization.hxx"
 
 int main(int argc, char **argv) {
 

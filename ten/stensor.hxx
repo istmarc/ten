@@ -245,6 +245,17 @@ public:
   }
 };
 
+/// Cast a static tensor to another scalar type
+template <typename To, typename From, std::size_t... Dims>
+  requires(std::is_convertible_v<From, To>)
+[[nodiscard]] constexpr stensor<To, Dims...>
+cast(const stensor<From, Dims...> &x) {
+  stensor<To, Dims...> result{};
+  for (std::size_t i = 0; i < x.size(); ++i)
+    result[i] = static_cast<To>(x[i]);
+  return result;
+}
+
 /// Create a static tensor containing consecutive values starting from value
 template <typename T, std::size_t... Dims>
   requires(std::is_arithmetic_v<T>)

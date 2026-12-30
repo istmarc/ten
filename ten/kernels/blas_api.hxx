@@ -97,18 +97,18 @@ template <>
 std::complex<float> dotc(const int32_t n, const std::complex<float> *x,
                          const int32_t incx, const std::complex<float> *y,
                          const int32_t incy) {
-  std::complex<float> c;
-  cblas_cdotc_sub(n, x, incx, y, incy, &c);
-  return c;
+  float result[2]{};
+  cblas_cdotc_sub(n, x, incx, y, incy, result);
+  return {result[0], result[1]};
 }
 
 template <>
 std::complex<double> dotc(const int32_t n, const std::complex<double> *x,
                           const int32_t incx, const std::complex<double> *y,
                           const int32_t incy) {
-  std::complex<double> c;
-  cblas_cdotc_sub(n, x, incx, y, incy, &c);
-  return c;
+  double result[2]{};
+  cblas_zdotc_sub(n, x, incx, y, incy, result);
+  return {result[0], result[1]};
 }
 
 // iamax

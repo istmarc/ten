@@ -18,9 +18,9 @@
 #include <utility>
 // #include <vector>
 
-#include <ten/sshape.hxx>
 #include <ten/expr.hxx>
 #include <ten/functional.hxx>
+#include <ten/sshape.hxx>
 #include <ten/types.hxx>
 #include <ten/utils.hxx>
 
@@ -749,12 +749,11 @@ public:
     return (*_storage.get())[index];
   }
 
-  template<typename Type>
-  friend bool
-  serialize(std::ostream &os, const tensor_node<Type>& node);
+  template <typename Type>
+  friend bool serialize(std::ostream &os, const tensor_node<Type> &node);
 
-  template<class TensorNode>
-  requires(ten::is_tensor_node<TensorNode>::value)
+  template <class TensorNode>
+    requires(ten::is_tensor_node<TensorNode>::value)
   friend TensorNode deserialize(std::istream &os);
 };
 
@@ -1535,7 +1534,7 @@ public:
 
   // Deserialize friend function
   template <class TensorType>
-     requires(ten::is_tensor<TensorType>::value)
+    requires(ten::is_tensor<TensorType>::value)
   friend TensorType deserialize(std::istream &is);
 };
 
@@ -3037,25 +3036,18 @@ linear(std::initializer_list<std::size_t> &&dims, T start, T stop,
 ////////////////////////////////////////////////////////////////////////////////
 // Identity
 
-/*
 // identity<matrix<...>>(shape)
-template <claa T>
-requires(is_tensor_v<T>)
-[[nodiscard]] auto identity(const std::vector<std::size_t> &dims) {
-  using value_type = typename T::value_type;
-
-  size_type m = std::min(shape.dim(0), shape.dim(1));
-  size_type n = shape.size();
-  T x(dims);
+template <typename T>
+[[nodiscard]] auto
+identity(const std::vector<std::size_t> &dims,
+         const storage_order order = storage_order::col_major) {
+  std::size_t m = std::min(dims[0], dims[1]);
+  ten::tensor<T> x(dims, false, order);
   for (size_type i = 0; i < m; i++) {
-    x(i, i) = value_type(1);
+    x(i, i) = T(1);
   }
   return x;
 }
-
-template <Matrix T>
-[[nodiscard]] auto identity(std::initializer_list<size_type> &&dims) {
-}*/
 
 ////////////////////////////////////////////////////////////////////////////////
 // Conversion from special matrices and tensors
@@ -3065,9 +3057,6 @@ template <Diagonal T> auto dense(T x) -> decltype(auto) {
   using value_type = T::value_type;
   std::size_t m = x.dim(0);
   std::size_t n = x.dim(1);
-  if (m != n) {
-    std::cerr << "Diagonal matrix must be square\n";
-  }
   auto order = x.storage_order();
   tensor<value_type> y = zeros<value_type>({m, n}, false, order);
   for (size_t i = 0; i < m; i++) {

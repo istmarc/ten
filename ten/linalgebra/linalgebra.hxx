@@ -132,14 +132,17 @@ template <Tensor A, Tensor B> auto outer(const A &a, const B &b) {
   using T = std::common_type_t<typename A::value_type, typename B::value_type>;
   const size_t m = a.size(), n = b.size();
   auto c = ten::zeros<T>({m, n});
-  if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
+  if constexpr (std::is_same_v<typename A::value_type, T> &&
+              std::is_same_v<typename B::value_type, T> &&
+              (std::is_same_v<T, float> || std::is_same_v<T, double>)) {
     kernels::blas::ger(static_cast<int32_t>(m), static_cast<int32_t>(n), T{1},
-                       a.data(), 1, b.data(), 1, c.data(),
-                       static_cast<int32_t>(m));
-  else
+                     a.data(), 1, b.data(), 1, c.data(),
+                     static_cast<int32_t>(m));
+  } else {
     for (size_t i = 0; i < m; ++i)
       for (size_t j = 0; j < n; ++j)
-        c(i, j) = a[i] * b[j];
+        c(i, j) = static_cast<T>(a[i]) * static_cast<T>(b[j]);
+  }
   return c;
 }
 

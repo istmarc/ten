@@ -7,7 +7,8 @@
 #include <ten/types.hxx>
 // Kernels
 #include <ten/kernels/host>
-// Implementation
+// Tensor implementations
 #include <ten/tensor.hxx>
+#include <ten/stensor.hxx>
 
 #endif
