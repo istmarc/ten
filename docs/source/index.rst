@@ -84,7 +84,7 @@ foundations for expressive and efficient computation.
    :maxdepth: 2
    :caption: API and interoperability
 
-   cpp_api
+   api
    python_api
    torch_numpy
 

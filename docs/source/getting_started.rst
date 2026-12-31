@@ -400,5 +400,5 @@ The following documentation pages introduce additional functionality:
 * :doc:`least_squares` — least-squares algorithms.
 * :doc:`math` — additional mathematical functionality.
 * :doc:`examples` — more complete examples.
-* :doc:`cpp_api` — C++ API reference.
+* :doc:`api` — C++ API reference.
 

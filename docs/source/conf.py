@@ -1,27 +1,48 @@
-# Configuration file for the Sphinx documentation builder.
-#
-# For the full list of built-in configuration values, see the documentation:
-# https://www.sphinx-doc.org/en/master/usage/configuration.html
+from pathlib import Path
+import subprocess
 
-# -- Project information -----------------------------------------------------
-# https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = 'Ten'
-copyright = '2026, Marc Nawman'
-author = 'Marc Nawman'
+SOURCE_DIR = Path(__file__).resolve().parent
+DOCS_DIR = SOURCE_DIR.parent
+ROOT_DIR = DOCS_DIR.parent
 
-# -- General configuration ---------------------------------------------------
-# https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
+# Sphinx build directory
+SPHINX_BUILD_DIR = DOCS_DIR / "build"
 
-extensions = []
+# Doxygen XML directory
+DOXYGEN_XML_DIR = SPHINX_BUILD_DIR / "xml"
 
-templates_path = ['_templates']
+# Generate Doxygen documentation
+DOXYGEN_XML_DIR.mkdir(parents=True, exist_ok=True)
+DOXYFILE = ROOT_DIR / "Doxyfile"
+
+# Generate Doxygen XML before Sphinx processes the documentation
+subprocess.run(
+    ["doxygen", str(DOXYFILE)],
+    cwd=ROOT_DIR,
+    check=True,
+)
+
+# Project information
+project = "Ten"
+copyright = "2026, Marc Nawman"
+author = "Marc Nawman"
+
+# Extensions
+extensions = [
+    "breathe",
+]
+
+# Breathe configuration
+breathe_projects = {
+    "ten": str(DOCS_DIR / "xml"),
+}
+
+breathe_default_project = "ten"
+
+# General configuration
+templates_path = ["_templates"]
 exclude_patterns = []
 
-
-
-# -- Options for HTML output -------------------------------------------------
-# https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
-
-#html_theme = 'furo'
-#html_static_path = ['_static']
+# HTML output
+html_theme = "alabaster"

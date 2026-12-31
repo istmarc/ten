@@ -1,0 +1,37 @@
+# Project
+PROJECT_NAME           = "Ten"
+PROJECT_BRIEF          = "C++ numerical and tensor library"
+
+# Source files
+INPUT                  = ten
+RECURSIVE              = YES
+FILE_PATTERNS          = *.h *.hpp *.hxx
+EXCLUDE_PATTERNS       = */detail/* */internal/*
+
+# Documentation extraction
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = NO
+HIDE_UNDOC_MEMBERS     = NO
+JAVADOC_AUTOBRIEF      = YES
+
+# XML output for Sphinx / Breathe
+GENERATE_HTML          = NO
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+OUTPUT_DIRECTORY       = docs/xml
+
+# Other output formats
+GENERATE_LATEX         = NO
+GENERATE_MAN           = NO
+GENERATE_RTF           = NO
+GENERATE_DOCBOOK       = NO
+
+# Warnings
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_AS_ERROR          = NO
+
+# Source browsing
+SOURCE_BROWSER         = NO
+INLINE_SOURCES         = NO
