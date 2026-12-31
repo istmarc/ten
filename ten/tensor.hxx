@@ -765,6 +765,11 @@ class tensor final : public ::ten::expr, public ::ten::tensor_base {
 public:
   using value_type = T;
 
+  using iterator               = T*;
+  using const_iterator         = const T*;
+  using reverse_iterator       = std::reverse_iterator<iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
   /// \typedef node_type
   /// Node type
   using node_type = tensor_node<T>;
@@ -1369,6 +1374,68 @@ public:
      }
    }
  }*/
+
+  // Iterators
+
+  /// Returns an iterator to the first element
+  [[nodiscard]] iterator begin() noexcept {
+    return data();
+  }
+
+  /// Returns a const iterator to the first element
+  [[nodiscard]] const_iterator begin() const noexcept {
+    return data();
+  }
+
+  /// Returns a const iterator to the first element
+  [[nodiscard]] const_iterator cbegin() const noexcept {
+    return data();
+  }
+
+  /// Returns an iterator past the last element
+  [[nodiscard]] iterator end() noexcept {
+    return _size == 0 ? data() : data() + _size;
+  }
+
+  /// Returns a const iterator past the last element
+  [[nodiscard]] const_iterator end() const noexcept {
+    return _size == 0 ? data() : data() + _size;
+  }
+
+  /// Returns a const iterator past the last element
+  [[nodiscard]] const_iterator cend() const noexcept {
+    return _size == 0 ? data() : data() + _size;
+  }
+
+  /// Returns a reverse iterator to the last element
+  [[nodiscard]] reverse_iterator rbegin() noexcept {
+    return reverse_iterator(end());
+  }
+
+  /// Returns a const reverse iterator to the last element
+  [[nodiscard]] const_reverse_iterator rbegin() const noexcept {
+    return const_reverse_iterator(end());
+  }
+
+  /// Returns a const reverse iterator to the last element
+  [[nodiscard]] const_reverse_iterator crbegin() const noexcept {
+    return const_reverse_iterator(cend());
+  }
+
+  /// Returns a reverse iterator before the first element
+  [[nodiscard]] reverse_iterator rend() noexcept {
+    return reverse_iterator(begin());
+  }
+
+  /// Returns a const reverse iterator before the first element
+  [[nodiscard]] const_reverse_iterator rend() const noexcept {
+    return const_reverse_iterator(begin());
+  }
+
+  /// Returns a const reverse iterator before the first element
+  [[nodiscard]] const_reverse_iterator crend() const noexcept {
+    return const_reverse_iterator(cbegin());
+  }
 
   /// Copy the tensor
   auto copy(bool copy_grad = false) const {
