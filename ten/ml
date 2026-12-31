@@ -4,5 +4,7 @@
 #include <ten/learning/histogram.hxx>
 #include <ten/learning/linear_model.hxx>
 #include <ten/learning/polyreg.hxx>
+#include <ten/learning/glm.hxx>
+#include <ten/learning/kde.hxx>
 
 #endif
