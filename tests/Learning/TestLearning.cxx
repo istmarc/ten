@@ -2,6 +2,7 @@
 
 #include "LinearModel.hxx"
 #include "GLM.hxx"
+#include "PolyReg.hxx"
 
 int main(int argc, char **argv) {
 
