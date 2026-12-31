@@ -1,8 +1,9 @@
 #include <gtest/gtest.h>
 
 #include "LinearModel.hxx"
-#include "GLM.hxx"
 #include "PolyReg.hxx"
+#include "Histogram.hxx"
+#include "GLM.hxx"
 
 int main(int argc, char **argv) {
 
