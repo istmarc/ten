@@ -26,7 +26,7 @@ add_custom_target(Sphinx
 	ALL
 	COMMAND
 	${SPHINX_EXECUTABLE} -b html
-	-Dbreathe_projects.ta=${DOXYGEN_XML_DIR}
+	-Dbreathe_projects.ten=${DOXYGEN_XML_DIR}
 	${SPHINX_SOURCE} ${SPHINX_BUILD}
 	WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 	COMMENT "Generating docs with Sphinx")
