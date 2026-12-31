@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <complex>
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <numbers>
@@ -156,7 +157,7 @@ void fft_bluestein(std::vector<fft_complex<T>> &values, bool inverse = false) {
     return;
 
   // Bluestein requires a convolution of length at least 2*n - 1
-  if (n > (std::numeric_limits<std::size_t>::max() + std::size_t(1)) / 2)
+  if (n > (std::numeric_limits<std::size_t>::max()/ 2 + std::size_t(1)))
     return;
 
   const std::size_t convolution_size = 2 * n - 1;
