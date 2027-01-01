@@ -1,97 +1,135 @@
-#include <ten/tensor>
+#ifndef TEN_NEURAL_DENSE_HXX
+#define TEN_NEURAL_DENSE_HXX
 
-#include <memory>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <random>
+#include <type_traits>
+#include <vector>
+
+#include <ten/neural/net.hxx>
+#include <ten/tensor.hxx>
 
 namespace ten::nn {
 
-/// Dense/Linear layer
-/// y = w * x + b
-/// where :
-///   - w of shape {in_features x out_features}
-///   - b of shape {out_features} and
-///   - x of shape {out_features}
-template <class T = float> struct dense {
-   std::shared_ptr<::ten::tensor<T>> _w = nullptr;
-   std::shared_ptr<::ten::tensor<T>> _b = nullptr;
+/// Fully connected (dense) linear layer.
+///
+/// Computes:
+///
+///     y = W * x + b
+///
+/// where:
+///     W has shape (out_features, in_features)
+///     x has shape (in_features)
+///     b has shape (out_features)
+template <class T> class dense : public ten::nn::net<T> {
+  static_assert(std::is_floating_point_v<T>,
+                "dense requires a floating-point value type.");
 
-   auto weights() const { return _w; }
+public:
+  using value_type = T;
+  using base_type = ten::nn::net<T>;
+  using tensor_type = typename base_type::tensor_type;
 
-   auto bias() const { return _b; }
+private:
+  std::size_t _in_features;
+  std::size_t _out_features;
+  bool _use_bias;
 
-   dense(size_t in_features, size_t out_features) {
-      auto wshape = ten::shape<0, 0>({in_features, out_features});
-      _w = std::make_shared<MatrixType>(wshape, true);
-      // Initialize with Uniform[-sqrt(k), sqrt(k)] where k = 1 / in_features
-      T k = std::sqrt(1 / T(in_features));
-      ten::uniform<T> unif(-k, k);
-      for (size_t i = 0; i < _w->size(); i++) {
-         (*_w.get())[i] = unif.sample();
-      }
-      if constexpr (has_bias) {
-         auto bshape = ten::shape<0>({out_features});
-         _b = std::make_shared<VectorType>(bshape, true);
-         // Initialize with Uniform[-sqrt(k), sqrt(k)] where k = 1 / in_features
-         for (size_t i = 0; i < _b->size(); i++) {
-            (*_b.get())[i] = unif.sample();
-         }
-      }
-   }
+  tensor_type _weight;
+  tensor_type _bias;
 
-   template <Expr ExprType> auto operator()(ExprType &x) {
-      if constexpr (has_bias) {
-         return (*_w.get()) * x + (*_b.get());
-      } else {
-         return (*_w.get()) * x;
-      }
-   }
+  void initialize(std::uint64_t seed) {
+    // Xavier/Glorot uniform initialization.
+    const T limit =
+        std::sqrt(T{6} / static_cast<T>(_in_features + _out_features));
 
-   template <Expr ExprType> auto forward(ExprType &x) { return (*this)(x); }
-};
+    std::mt19937_64 generator(seed);
+    std::uniform_real_distribution<T> distribution(-limit, limit);
 
-/// Dense/Linear layer
-/// y = X * W + B
-/// where :
-/// - X of shape {batch x in_features}
-/// - W of shape {in_features x out_features}
-/// - B of shape {batch x out_features}
-/// - Y of shape {batch x out_features}
-template <class T = float, bool has_bias = true> struct batched_dense {
-   using MatrixType = ten::matrix<T>;
-   std::shared_ptr<MatrixType> _w = nullptr;
-   std::shared_ptr<MatrixType> _b = nullptr;
+    for (std::size_t i = 0; i < _weight.size(); ++i)
+      _weight[i] = distribution(generator);
 
-   auto weights() const { return _w; }
+    // Bias starts at zero.
+    for (std::size_t i = 0; i < _bias.size(); ++i)
+      _bias[i] = T{};
+  }
 
-   auto bias() const { return _b; }
+public:
+  /// Construct a dense layer.
+  ///
+  /// The weight matrix has shape (out_features, in_features).
+  /// The optional bias has shape (out_features).
+  ///
+  /// The seed makes initialization reproducible.
+  explicit dense(std::size_t in_features, std::size_t out_features,
+                 bool use_bias = true, std::uint64_t seed = 0)
+      : base_type("dense"), _in_features(in_features),
+        _out_features(out_features), _use_bias(use_bias),
+        _weight(std::vector<std::size_t>{out_features, in_features}, true),
+        _bias(std::vector<std::size_t>{out_features}, use_bias) {
+    initialize(seed);
 
-   batched_dense(size_t batch, size_t in_features, size_t out_features) {
-      auto wshape = ten::shape<0, 0>({in_features, out_features});
-      _w = std::make_shared<MatrixType>(wshape, true);
-      // Initialize with Uniform[-sqrt(k), sqrt(k)] where k = 1 / in_features
-      T k = std::sqrt(1 / T(in_features));
-      ten::uniform<T> unif(-k, k);
-      for (size_t i = 0; i < _w->size(); i++) {
-         (*_w.get())[i] = unif.sample();
-      }
-      if constexpr (has_bias) {
-         auto bshape = ten::shape<0, 0>({batch, out_features});
-         _b = std::make_shared<MatrixType>(bshape, true);
-         // Initialize with Uniform[-sqrt(k), sqrt(k)] where k = 1 / in_features
-         for (size_t i = 0; i < _b->size(); i++) {
-            (*_b.get())[i] = unif.sample();
-         }
-      }
-   }
+    this->register_parameter("weight", _weight);
 
-   template <Expr ExprType> auto operator()(ExprType &x) {
-      if constexpr (has_bias) {
-         return x * (*_w.get()) + (*_b.get());
-      } else {
-         return x * (*_w.get());
-      }
-   }
+    if (_use_bias)
+      this->register_parameter("bias", _bias);
+  }
 
-   template <Expr ExprType> auto forward(ExprType &x) { return (*this)(x); }
+  /// Return the number of input features.
+  [[nodiscard]]
+  std::size_t in_features() const noexcept {
+    return _in_features;
+  }
+
+  /// Return the number of output features.
+  [[nodiscard]]
+  std::size_t out_features() const noexcept {
+    return _out_features;
+  }
+
+  /// Return whether this layer has a trainable bias.
+  [[nodiscard]]
+  bool has_bias() const noexcept {
+    return _use_bias;
+  }
+
+  /// Access the weight matrix.
+  [[nodiscard]]
+  tensor_type &weight() noexcept {
+    return _weight;
+  }
+
+  [[nodiscard]]
+  const tensor_type &weight() const noexcept {
+    return _weight;
+  }
+
+  /// Access the bias.
+  ///
+  /// Returns nullptr when the layer was constructed without bias.
+  [[nodiscard]]
+  tensor_type *bias() noexcept {
+    return _use_bias ? &_bias : nullptr;
+  }
+
+  [[nodiscard]]
+  const tensor_type *bias() const noexcept {
+    return _use_bias ? &_bias : nullptr;
+  }
+
+  /// Construct the differentiable expression.
+  [[nodiscard]]
+  auto forward(tensor_type &input) {
+    // y = W * x + b
+    return _weight * input + _bias;
+  }
+
+  [[nodiscard]] auto operator()(tensor_type &input) { return forward(input); }
 };
 
 } // namespace ten::nn
+
+#endif

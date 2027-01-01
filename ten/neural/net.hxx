@@ -140,10 +140,10 @@ public:
   net &operator=(net &&) = delete;
 
   /// Evaluate the module.
-  virtual tensor_type forward(const tensor_type &input) = 0;
+  // virtual auto forward(tensor_type &input) = 0;
 
   /// Callable module interface.
-  tensor_type operator()(const tensor_type &input) { return forward(input); }
+  /// auto operator()(tensor_type &input) { return forward(input); }
 
   /// Return the module name.
   [[nodiscard]]

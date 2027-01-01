@@ -1,3 +1,7 @@
+#ifndef TEN_NN
+#define TEN_NN
+
 #include <ten/neural/net.hxx>
-#include <ten/neural/activations.hxx>
 #include <ten/neural/dense.hxx>
+
+#endif
