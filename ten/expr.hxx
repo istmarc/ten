@@ -6,23 +6,20 @@
 #include <type_traits>
 #include <utility>
 
+#include <ten/functional.hxx>
 #include <ten/functions.hxx>
 #include <ten/types.hxx>
-#include <ten/functional.hxx>
 
 namespace ten::details {
 
 // Input and output type traits
-template <class>
-struct input_type;
+template <class> struct input_type;
 
-template <class T>
-struct input_type<scalar<T>> {
+template <class T> struct input_type<scalar<T>> {
   using type = scalar<T>;
 };
 
-template <class T>
-struct input_type<tensor<T>> {
+template <class T> struct input_type<tensor<T>> {
   using type = tensor<T>;
 };
 
@@ -38,16 +35,18 @@ struct input_type<ten::unary_expr<Input, Output, Func>> {
   using type = typename Input::output_type;
 };
 
-template <class>
-struct output_type;
+template <class X, class Y, class Output, class Func>
+struct input_type<ten::binary_expr<X, Y, Output, Func>> {
+  using type = Output;
+};
 
-template <class T>
-struct output_type<scalar<T>> {
+template <class> struct output_type;
+
+template <class T> struct output_type<scalar<T>> {
   using type = scalar<T>;
 };
 
-template <class T>
-struct output_type<tensor<T>> {
+template <class T> struct output_type<tensor<T>> {
   using type = tensor<T>;
 };
 
@@ -62,27 +61,26 @@ struct output_type<ten::binary_expr<X, Y, Output, Func>> {
 };
 
 // Resolve the evaluated value of an expression operand
-template <class T>
-[[nodiscard]] inline T& evaluated_value(T& value) noexcept {
+template <class T> [[nodiscard]] inline T &evaluated_value(T &value) noexcept {
   return value;
 }
 
 template <class T>
   requires(ten::is_unary_expr_v<T> || ten::is_binary_expr_v<T>)
-[[nodiscard]] inline auto& evaluated_value(T& expression) {
+[[nodiscard]] inline auto &evaluated_value(T &expression) {
   return expression.value();
 }
 
 // Resolve the shared node passed to functional operations
 template <class T>
 [[nodiscard]] inline std::shared_ptr<T>
-input_node(const std::shared_ptr<T>& value) noexcept {
+input_node(const std::shared_ptr<T> &value) noexcept {
   return value;
 }
 
 template <class T>
   requires(ten::is_unary_expr_v<T> || ten::is_binary_expr_v<T>)
-[[nodiscard]] inline auto input_node(const std::shared_ptr<T>& expression) {
+[[nodiscard]] inline auto input_node(const std::shared_ptr<T> &expression) {
   return expression->value_node();
 }
 
@@ -91,8 +89,7 @@ template <class T>
 namespace ten {
 
 // Unary node
-template <class Input, class Output, class Func>
-struct unary_node {
+template <class Input, class Output, class Func> struct unary_node {
   using input_type = Input;
   using output_type = Output;
   using func_type = Func;
@@ -104,24 +101,20 @@ struct unary_node {
   std::shared_ptr<Input> _input;
   std::shared_ptr<Output> _value;
 
-  [[nodiscard]] Input& input() noexcept {
-    return *_input;
-  }
+  [[nodiscard]] Input &input() noexcept { return *_input; }
 
-  [[nodiscard]] const Input& input() const noexcept {
-    return *_input;
-  }
+  [[nodiscard]] const Input &input() const noexcept { return *_input; }
 
   [[nodiscard]] std::shared_ptr<Input> input_node() const noexcept {
     return _input;
   }
 
-  [[nodiscard]] Output& value() noexcept {
+  [[nodiscard]] Output &value() noexcept {
     assert(_value);
     return *_value;
   }
 
-  [[nodiscard]] const Output& value() const noexcept {
+  [[nodiscard]] const Output &value() const noexcept {
     assert(_value);
     return *_value;
   }
@@ -130,25 +123,24 @@ struct unary_node {
     return _value;
   }
 
-  [[nodiscard]] Func& func() noexcept {
+  [[nodiscard]] Func &func() noexcept {
     assert(_func);
     return *_func;
   }
 
-  [[nodiscard]] const Func& func() const noexcept {
+  [[nodiscard]] const Func &func() const noexcept {
     assert(_func);
     return *_func;
   }
 
-  unary_node(Input& input, Func* function)
-      : _func(function),
-        _input(std::make_shared<Input>(input)) {}
+  unary_node(Input &input, Func *function)
+      : _func(function), _input(std::make_shared<Input>(input)) {}
 
-  unary_node(const unary_node&) = delete;
-  unary_node& operator=(const unary_node&) = delete;
+  unary_node(const unary_node &) = delete;
+  unary_node &operator=(const unary_node &) = delete;
 
-  unary_node(unary_node&&) noexcept = default;
-  unary_node& operator=(unary_node&&) noexcept = default;
+  unary_node(unary_node &&) noexcept = default;
+  unary_node &operator=(unary_node &&) noexcept = default;
 };
 
 // Unary expression
@@ -170,20 +162,18 @@ private:
 public:
   unary_expr() = default;
 
-  unary_expr(Input& input, Func* function)
+  unary_expr(Input &input, Func *function)
       : _node(std::make_shared<node_type>(input, function)) {}
 
-  unary_expr(const unary_expr&) noexcept = default;
-  unary_expr(unary_expr&&) noexcept = default;
+  unary_expr(const unary_expr &) noexcept = default;
+  unary_expr(unary_expr &&) noexcept = default;
 
-  unary_expr& operator=(const unary_expr&) noexcept = default;
-  unary_expr& operator=(unary_expr&&) noexcept = default;
+  unary_expr &operator=(const unary_expr &) noexcept = default;
+  unary_expr &operator=(unary_expr &&) noexcept = default;
 
   ~unary_expr() = default;
 
-  [[nodiscard]] bool valid() const noexcept {
-    return static_cast<bool>(_node);
-  }
+  [[nodiscard]] bool valid() const noexcept { return static_cast<bool>(_node); }
 
   [[nodiscard]] bool requires_grad() const {
     assert(_node);
@@ -200,12 +190,12 @@ public:
     _node->_retain_grad = true;
   }
 
-  [[nodiscard]] Input& input() noexcept {
+  [[nodiscard]] Input &input() noexcept {
     assert(_node);
     return *_node->_input;
   }
 
-  [[nodiscard]] const Input& input() const noexcept {
+  [[nodiscard]] const Input &input() const noexcept {
     assert(_node);
     return *_node->_input;
   }
@@ -219,12 +209,12 @@ public:
     return _node && _node->_evaluated;
   }
 
-  [[nodiscard]] Output& value() noexcept {
+  [[nodiscard]] Output &value() noexcept {
     assert(evaluated());
     return *_node->_value;
   }
 
-  [[nodiscard]] const Output& value() const noexcept {
+  [[nodiscard]] const Output &value() const noexcept {
     assert(evaluated());
     return *_node->_value;
   }
@@ -234,12 +224,12 @@ public:
     return _node->_value;
   }
 
-  [[nodiscard]] Func& func() noexcept {
+  [[nodiscard]] Func &func() noexcept {
     assert(_node);
     return _node->func();
   }
 
-  [[nodiscard]] const Func& func() const noexcept {
+  [[nodiscard]] const Func &func() const noexcept {
     assert(_node);
     return _node->func();
   }
@@ -256,8 +246,7 @@ public:
     if (_node->_evaluated)
       return *_node->_value;
 
-    if constexpr (ten::is_unary_expr_v<Input> ||
-                  ten::is_binary_expr_v<Input>) {
+    if constexpr (ten::is_unary_expr_v<Input> || ten::is_binary_expr_v<Input>) {
       if (!_node->_input->evaluated())
         _node->_input->eval();
     }
@@ -272,8 +261,7 @@ public:
 };
 
 // Binary node
-template <class X, class Y, class Output, class Func>
-struct binary_node {
+template <class X, class Y, class Output, class Func> struct binary_node {
   using left_type = X;
   using right_type = Y;
   using output_type = Output;
@@ -288,36 +276,26 @@ struct binary_node {
   std::shared_ptr<Y> _right;
   std::shared_ptr<Output> _value;
 
-  [[nodiscard]] X& left() noexcept {
-    return *_left;
-  }
+  [[nodiscard]] X &left() noexcept { return *_left; }
 
-  [[nodiscard]] const X& left() const noexcept {
-    return *_left;
-  }
+  [[nodiscard]] const X &left() const noexcept { return *_left; }
 
-  [[nodiscard]] std::shared_ptr<X> left_node() const noexcept {
-    return _left;
-  }
+  [[nodiscard]] std::shared_ptr<X> left_node() const noexcept { return _left; }
 
-  [[nodiscard]] Y& right() noexcept {
-    return *_right;
-  }
+  [[nodiscard]] Y &right() noexcept { return *_right; }
 
-  [[nodiscard]] const Y& right() const noexcept {
-    return *_right;
-  }
+  [[nodiscard]] const Y &right() const noexcept { return *_right; }
 
   [[nodiscard]] std::shared_ptr<Y> right_node() const noexcept {
     return _right;
   }
 
-  [[nodiscard]] Output& value() noexcept {
+  [[nodiscard]] Output &value() noexcept {
     assert(_value);
     return *_value;
   }
 
-  [[nodiscard]] const Output& value() const noexcept {
+  [[nodiscard]] const Output &value() const noexcept {
     assert(_value);
     return *_value;
   }
@@ -326,26 +304,25 @@ struct binary_node {
     return _value;
   }
 
-  [[nodiscard]] Func& func() noexcept {
+  [[nodiscard]] Func &func() noexcept {
     assert(_func);
     return *_func;
   }
 
-  [[nodiscard]] const Func& func() const noexcept {
+  [[nodiscard]] const Func &func() const noexcept {
     assert(_func);
     return *_func;
   }
 
-  binary_node(X& left, Y& right, Func* function)
-      : _func(function),
-        _left(std::make_shared<X>(left)),
+  binary_node(X &left, Y &right, Func *function)
+      : _func(function), _left(std::make_shared<X>(left)),
         _right(std::make_shared<Y>(right)) {}
 
-  binary_node(const binary_node&) = delete;
-  binary_node& operator=(const binary_node&) = delete;
+  binary_node(const binary_node &) = delete;
+  binary_node &operator=(const binary_node &) = delete;
 
-  binary_node(binary_node&&) noexcept = default;
-  binary_node& operator=(binary_node&&) noexcept = default;
+  binary_node(binary_node &&) noexcept = default;
+  binary_node &operator=(binary_node &&) noexcept = default;
 };
 
 // Binary expression
@@ -368,20 +345,18 @@ private:
 public:
   binary_expr() = default;
 
-  binary_expr(X& left, Y& right, Func* function)
+  binary_expr(X &left, Y &right, Func *function)
       : _node(std::make_shared<node_type>(left, right, function)) {}
 
-  binary_expr(const binary_expr&) noexcept = default;
-  binary_expr(binary_expr&&) noexcept = default;
+  binary_expr(const binary_expr &) noexcept = default;
+  binary_expr(binary_expr &&) noexcept = default;
 
-  binary_expr& operator=(const binary_expr&) noexcept = default;
-  binary_expr& operator=(binary_expr&&) noexcept = default;
+  binary_expr &operator=(const binary_expr &) noexcept = default;
+  binary_expr &operator=(binary_expr &&) noexcept = default;
 
   ~binary_expr() = default;
 
-  [[nodiscard]] bool valid() const noexcept {
-    return static_cast<bool>(_node);
-  }
+  [[nodiscard]] bool valid() const noexcept { return static_cast<bool>(_node); }
 
   [[nodiscard]] bool requires_left_grad() const {
     assert(_node);
@@ -407,12 +382,12 @@ public:
     return _node->_retain_grad;
   }
 
-  [[nodiscard]] X& left() noexcept {
+  [[nodiscard]] X &left() noexcept {
     assert(_node);
     return *_node->_left;
   }
 
-  [[nodiscard]] const X& left() const noexcept {
+  [[nodiscard]] const X &left() const noexcept {
     assert(_node);
     return *_node->_left;
   }
@@ -422,12 +397,12 @@ public:
     return _node->_left;
   }
 
-  [[nodiscard]] Y& right() noexcept {
+  [[nodiscard]] Y &right() noexcept {
     assert(_node);
     return *_node->_right;
   }
 
-  [[nodiscard]] const Y& right() const noexcept {
+  [[nodiscard]] const Y &right() const noexcept {
     assert(_node);
     return *_node->_right;
   }
@@ -441,12 +416,12 @@ public:
     return _node && _node->_evaluated;
   }
 
-  [[nodiscard]] Output& value() noexcept {
+  [[nodiscard]] Output &value() noexcept {
     assert(evaluated());
     return *_node->_value;
   }
 
-  [[nodiscard]] const Output& value() const noexcept {
+  [[nodiscard]] const Output &value() const noexcept {
     assert(evaluated());
     return *_node->_value;
   }
@@ -456,12 +431,12 @@ public:
     return _node->_value;
   }
 
-  [[nodiscard]] Func& func() noexcept {
+  [[nodiscard]] Func &func() noexcept {
     assert(_node);
     return _node->func();
   }
 
-  [[nodiscard]] const Func& func() const noexcept {
+  [[nodiscard]] const Func &func() const noexcept {
     assert(_node);
     return _node->func();
   }
@@ -478,14 +453,12 @@ public:
     if (_node->_evaluated)
       return *_node->_value;
 
-    if constexpr (ten::is_unary_expr_v<X> ||
-                  ten::is_binary_expr_v<X>) {
+    if constexpr (ten::is_unary_expr_v<X> || ten::is_binary_expr_v<X>) {
       if (!_node->_left->evaluated())
         _node->_left->eval();
     }
 
-    if constexpr (ten::is_unary_expr_v<Y> ||
-                  ten::is_binary_expr_v<Y>) {
+    if constexpr (ten::is_unary_expr_v<Y> || ten::is_binary_expr_v<Y>) {
       if (!_node->_right->evaluated())
         _node->_right->eval();
     }

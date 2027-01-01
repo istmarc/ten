@@ -975,9 +975,9 @@ struct prod : func {
     using value_type = typename Input::value_type;
 
     const std::size_t n = x.size();
-    tensor<value_type> prefix(n + 1);
+    tensor<value_type> prefix({n + 1});
     prefix.fill(value_type{1});
-    tensor<value_type> suffix(n + 1);
+    tensor<value_type> suffix({n + 1});
     suffix.fill(value_type{1});
 
     for (std::size_t i = 0; i < n; ++i) {
@@ -1779,6 +1779,8 @@ template <ten::binary_operation Kind> struct binary_func {
           left_gradient[i] += output_gradient[i];
         } else if constexpr (Kind == ten::binary_operation::div) {
           left_gradient[i] += output_gradient[i] / right[i];
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          left_gradient[i] += output_gradient[i] * right[i];
         }
       }
     }
@@ -1796,6 +1798,8 @@ template <ten::binary_operation Kind> struct binary_func {
         } else if constexpr (Kind == ten::binary_operation::div) {
           right_gradient[i] -=
               output_gradient[i] * left[i] / (right[i] * right[i]);
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          right_gradient[i] += output_gradient[i] * left[i];
         }
       }
     }

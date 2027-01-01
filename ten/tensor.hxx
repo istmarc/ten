@@ -67,7 +67,7 @@ struct mdseq {
 // Add two expr
 template <Expr LeftExpr, Expr RightExpr>
   requires(!ten::is_scalar_v<std::remove_cvref_t<LeftExpr>> &&
-           !ten::is_scalar_v<std::remove_cvref<RightExpr>>)
+           !ten::is_scalar_v<std::remove_cvref_t<RightExpr>>)
 auto operator+(LeftExpr &&left, RightExpr &&right) {
   using L = std::remove_cvref_t<LeftExpr>;
   using R = std::remove_cvref_t<RightExpr>;
@@ -747,6 +747,11 @@ public:
   /// Overloading the [] operator
   [[nodiscard]] inline T &operator[](size_type index) noexcept {
     return (*_storage.get())[index];
+  }
+
+  void fill(const T &value) noexcept(std::is_nothrow_copy_assignable_v<T>) {
+    for (std::size_t i = 0; i < size(); ++i)
+      (*_storage.get())[i] = value;
   }
 
   template <typename Type>
@@ -1612,6 +1617,11 @@ public:
       res[i] = (*this)[i] == right[i];
     }
     return res;
+  }
+
+  // Fill value
+  void fill(const T &value) noexcept(std::is_nothrow_copy_assignable_v<T>) {
+    _node->fill(value);
   }
 
   // Serialize friend function
