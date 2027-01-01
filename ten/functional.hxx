@@ -1740,7 +1740,7 @@ struct mul<X, Y, Z> : ::ten::functional::func {
       // Elementwise vector - vector multiplication
       if (x->size() != y->size()) {
         ::std::cerr << "ten::functional::mul, different vector shapes\n";
-      } else if (!x->is_dense() && !y->is_dense()) {
+      } else if (!x->is_dense() || !y->is_dense()) {
         ::std::cerr << "ten::functional::mul, storage format must be dense.\n";
       } else if (x->storage_order() != y->storage_order()) {
         ::std::cerr << "ten::functional::mul, different storage order.\n";
@@ -1813,7 +1813,7 @@ struct mul<X, Y, Z> : ::ten::functional::func {
       } else {
         if (!z) {
           z = ::std::make_shared<Z>(x->shape(), ten::storage_format::dense,
-                                    x->requires_grad() || x->requires_grad(),
+                                    x->requires_grad() || y->requires_grad(),
                                     x->storage_order());
         }
         kernels::binary_ops<ten::binary_operation::mul>(*x.get(), *y.get(),
@@ -1851,7 +1851,7 @@ struct mul<X, Y, Z> : ::ten::functional::func {
       if (transposed) {
         // Physical gradient = x * dy^T.
         ten::kernels::blas::ger(
-            static_cast<int>(n), static_cast<int>(m), value_type{1}, y.data(),
+            static_cast<int>(m), static_cast<int>(n), value_type{1}, y.data(),
             1, output_gradient.data(), 1, input_gradient.data(),
             static_cast<int>(input_gradient.dim(0)));
       } else {
@@ -1933,7 +1933,7 @@ struct mul<X, Y, Z> : ::ten::functional::func {
     if (xrank == 2 && yrank == 1) {
       using transop = ten::kernels::blas::transop;
 
-      const transop trans_a = x.is_transposed() ? transop::trans : transop::no;
+      const transop trans_a = x.is_transposed() ? transop::no : transop::trans;
 
       ten::kernels::blas::gemv(
           trans_a, static_cast<int>(x.dim(0)), static_cast<int>(x.dim(1)),
