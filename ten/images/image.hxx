@@ -90,7 +90,7 @@ public:
   [[nodiscard]] std::size_t height() const noexcept { return _height; }
 
   [[nodiscard]] std::size_t channels() const noexcept {
-    return ten::channels(_format);
+    return empty() ? 0 : ten::channels(_format);
   }
 
   [[nodiscard]] std::size_t size() const noexcept { return _data.size(); }
@@ -100,7 +100,7 @@ public:
   }
 
   [[nodiscard]] bool empty() const noexcept {
-    return _width == 0 || _height == 0;
+    return _width == 0 || _height == 0 || _data.empty();
   }
 
   [[nodiscard]] bool has_alpha() const noexcept {
@@ -246,22 +246,32 @@ public:
                         ten::storage_order::row_major);
   }
 
-  /// Reallocates the image with a new format and layout
+  /// Reallocates the image with a new format and layout.
   void reset(std::size_t width, std::size_t height,
              image_format format = image_format::rgb,
              image_layout layout = image_layout::interleaved) {
+    if (width == 0 || height == 0 || !valid_image_format(format)) {
+      reset();
+      return;
+    }
+
+    _data = tensor_type(make_shape(width, height, format, layout), false,
+                        ten::storage_order::row_major);
+
     _width = width;
     _height = height;
     _format = format;
     _layout = layout;
-    _data = tensor_type(make_shape(width, height, format, layout), false,
-                        ten::storage_order::row_major);
   }
 
+  /// Clears the image and restores its default metadata.
   void reset() noexcept {
-    _data = tensor_type{};
+    _data = tensor_type::make_default();
+
     _width = 0;
     _height = 0;
+    _format = image_format::rgb;
+    _layout = image_layout::interleaved;
   }
 
 private:

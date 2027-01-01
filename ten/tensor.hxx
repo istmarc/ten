@@ -1149,6 +1149,11 @@ public:
     return *this;
   }
 
+  /// Returns whether the tensor is empty
+  [[nodiscard]] constexpr bool empty() const noexcept {
+    return _size == 0;
+  }
+
   /// Returns the storage order
   [[nodiscard]] inline storage_order storage_order() const { return _order; }
 

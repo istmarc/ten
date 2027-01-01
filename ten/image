@@ -1,0 +1,6 @@
+#ifndef TEN_IMAGE
+#define TEN_IMAGE
+
+#include <ten/images/image.hxx>
+
+#endif
