@@ -1,145 +1,177 @@
 #ifndef TEN_KERNELS_LAPACK_API
 #define TEN_KERNELS_LAPACK_API
-
-#include <cstddef>
-
 #include <ten/types.hxx>
-
 #ifdef __APPLE__
 #include <Accelerate/Accelerate.h>
 #else
 #include <cblas.h>
 #include <lapacke.h>
 #endif
-
-namespace ten::kernels::lapack {
-
-enum class transop : char { no = 'N', trans = 'T' };
-
-static CBLAS_TRANSPOSE cast(const transop op) {
-  if (op == transop::no) {
-    return CBLAS_TRANSPOSE::CblasNoTrans;
-  } else {
-    return CBLAS_TRANSPOSE::CblasTrans;
-  }
+namespace ten {
+#ifdef __APPLE__
+using lapack_int = __CLPK_integer;
+#else
+using lapack_int = ::lapack_int;
+#endif
+namespace kernels::lapack {
+inline int cast(storage_order o) noexcept {
+  return o == storage_order::col_major ? LAPACK_COL_MAJOR : LAPACK_ROW_MAJOR;
+}
+template <class T>
+lapack_int getrf(storage_order, lapack_int, lapack_int, T *, lapack_int,
+                 lapack_int *);
+template <>
+inline lapack_int getrf<float>(storage_order o, lapack_int m, lapack_int n,
+                               float *a, lapack_int ld, lapack_int *p) {
+  return LAPACKE_sgetrf(cast(o), m, n, a, ld, p);
+}
+template <>
+inline lapack_int getrf<double>(storage_order o, lapack_int m, lapack_int n,
+                                double *a, lapack_int ld, lapack_int *p) {
+  return LAPACKE_dgetrf(cast(o), m, n, a, ld, p);
 }
 
-static int cast(const storage_order order) {
-  if (order == storage_order::col_major) {
-    return LAPACK_COL_MAJOR;
-  } else {
-    return LAPACK_ROW_MAJOR;
-  }
+template <class T>
+lapack_int getri(storage_order, lapack_int, T *, lapack_int,
+                 const lapack_int *);
+template <>
+inline lapack_int getri<float>(storage_order o, lapack_int n, float *a,
+                               lapack_int ld, const lapack_int *p) {
+  return LAPACKE_sgetri(cast(o), n, a, ld, p);
+}
+template <>
+inline lapack_int getri<double>(storage_order o, lapack_int n, double *a,
+                                lapack_int ld, const lapack_int *p) {
+  return LAPACKE_dgetri(cast(o), n, a, ld, p);
 }
 
-/// QR factorization
-template <typename T>
-static void qr_fact(storage_order layout, size_t m, size_t n, T *a, size_t lda,
-                    T *tau);
-
+template <class T>
+lapack_int geqrf(storage_order, lapack_int, lapack_int, T *, lapack_int, T *);
 template <>
-static void qr_fact(storage_order layout, size_t m, size_t n, float *a,
-                    size_t lda, float *tau) {
-  LAPACKE_sgeqrf(cast(layout), m, n, a, lda, tau);
-};
-
+inline lapack_int geqrf<float>(storage_order o, lapack_int m, lapack_int n,
+                               float *a, lapack_int ld, float *t) {
+  return LAPACKE_sgeqrf(cast(o), m, n, a, ld, t);
+}
 template <>
-static void qr_fact(storage_order layout, size_t m, size_t n, double *a,
-                    size_t lda, double *tau) {
-  LAPACKE_dgeqrf(cast(layout), m, n, a, lda, tau);
-};
-
-template <typename T>
-static void qr_factq(storage_order layout, size_t m, size_t n, size_t k, T *a,
-                     size_t lda, T *tau);
-
-template <>
-static void qr_factq(storage_order layout, size_t m, size_t n, size_t k,
-                     float *a, size_t lda, float *tau) {
-  LAPACKE_sorgqr(cast(layout), m, n, k, a, lda, tau);
+inline lapack_int geqrf<double>(storage_order o, lapack_int m, lapack_int n,
+                                double *a, lapack_int ld, double *t) {
+  return LAPACKE_dgeqrf(cast(o), m, n, a, ld, t);
 }
 
+template <class T>
+lapack_int orgqr(storage_order, lapack_int, lapack_int, lapack_int, T *,
+                 lapack_int, const T *);
 template <>
-static void qr_factq(storage_order layout, size_t m, size_t n, size_t k,
-                     double *a, size_t lda, double *tau) {
-  LAPACKE_dorgqr(cast(layout), m, n, k, a, lda, tau);
+inline lapack_int orgqr<float>(storage_order o, lapack_int m, lapack_int n,
+                               lapack_int k, float *a, lapack_int ld,
+                               const float *t) {
+  return LAPACKE_sorgqr(cast(o), m, n, k, a, ld, t);
+}
+template <>
+inline lapack_int orgqr<double>(storage_order o, lapack_int m, lapack_int n,
+                                lapack_int k, double *a, lapack_int ld,
+                                const double *t) {
+  return LAPACKE_dorgqr(cast(o), m, n, k, a, ld, t);
 }
 
-// LU factorization
-template <typename T>
-static void lu_fact(storage_order layout, size_t m, size_t n, T *a, size_t lda,
-                    int *ipiv);
-
+template <class T>
+lapack_int potrf(storage_order, char, lapack_int, T *, lapack_int);
 template <>
-static void lu_fact(storage_order layout, size_t m, size_t n, float *a,
-                    size_t lda, int *ipiv) {
-  LAPACKE_sgetrf(cast(layout), m, n, a, lda, ipiv);
+inline lapack_int potrf<float>(storage_order o, char u, lapack_int n, float *a,
+                               lapack_int ld) {
+  return LAPACKE_spotrf(cast(o), u, n, a, ld);
+}
+template <>
+inline lapack_int potrf<double>(storage_order o, char u, lapack_int n,
+                                double *a, lapack_int ld) {
+  return LAPACKE_dpotrf(cast(o), u, n, a, ld);
 }
 
+template <class T>
+lapack_int gesvd(storage_order, char, char, lapack_int, lapack_int, T *,
+                 lapack_int, T *, T *, lapack_int, T *, lapack_int, T *);
 template <>
-static void lu_fact(storage_order layout, size_t m, size_t n, double *a,
-                    size_t lda, int *ipiv) {
-  LAPACKE_dgetrf(cast(layout), m, n, a, lda, ipiv);
+inline lapack_int gesvd<float>(storage_order o, char ju, char jv, lapack_int m,
+                               lapack_int n, float *a, lapack_int lda, float *s,
+                               float *u, lapack_int ldu, float *vt,
+                               lapack_int ldvt, float *sb) {
+  return LAPACKE_sgesvd(cast(o), ju, jv, m, n, a, lda, s, u, ldu, vt, ldvt, sb);
+}
+template <>
+inline lapack_int gesvd<double>(storage_order o, char ju, char jv, lapack_int m,
+                                lapack_int n, double *a, lapack_int lda,
+                                double *s, double *u, lapack_int ldu,
+                                double *vt, lapack_int ldvt, double *sb) {
+  return LAPACKE_dgesvd(cast(o), ju, jv, m, n, a, lda, s, u, ldu, vt, ldvt, sb);
 }
 
-// Cholesky factorization
-template <typename T>
-static void cholesky_fact(storage_order layout, char uplo, size_t n, T *a,
-                          size_t lda);
-
+template <class T>
+lapack_int gelsy(storage_order, lapack_int, lapack_int, lapack_int, T *,
+                 lapack_int, T *, lapack_int, lapack_int *, T, lapack_int *);
 template <>
-static void cholesky_fact(storage_order layout, char uplo, size_t n, float *a,
-                          size_t lda) {
-  LAPACKE_spotrf(cast(layout), uplo, n, a, lda);
+inline lapack_int gelsy<float>(storage_order o, lapack_int m, lapack_int n,
+                               lapack_int nr, float *a, lapack_int lda,
+                               float *b, lapack_int ldb, lapack_int *p,
+                               float rc, lapack_int *r) {
+  return LAPACKE_sgelsy(cast(o), m, n, nr, a, lda, b, ldb, p, rc, r);
+}
+template <>
+inline lapack_int gelsy<double>(storage_order o, lapack_int m, lapack_int n,
+                                lapack_int nr, double *a, lapack_int lda,
+                                double *b, lapack_int ldb, lapack_int *p,
+                                double rc, lapack_int *r) {
+  return LAPACKE_dgelsy(cast(o), m, n, nr, a, lda, b, ldb, p, rc, r);
 }
 
+template <class T>
+lapack_int gelsd(storage_order, lapack_int, lapack_int, lapack_int, T *,
+                 lapack_int, T *, lapack_int, T *, T, lapack_int *);
 template <>
-static void cholesky_fact(storage_order layout, char uplo, size_t n, double *a,
-                          size_t lda) {
-  LAPACKE_dpotrf(cast(layout), uplo, n, a, lda);
+inline lapack_int gelsd<float>(storage_order o, lapack_int m, lapack_int n,
+                               lapack_int nr, float *a, lapack_int lda,
+                               float *b, lapack_int ldb, float *s, float rc,
+                               lapack_int *r) {
+  return LAPACKE_sgelsd(cast(o), m, n, nr, a, lda, b, ldb, s, rc, r);
+}
+template <>
+inline lapack_int gelsd<double>(storage_order o, lapack_int m, lapack_int n,
+                                lapack_int nr, double *a, lapack_int lda,
+                                double *b, lapack_int ldb, double *s, double rc,
+                                lapack_int *r) {
+  return LAPACKE_dgelsd(cast(o), m, n, nr, a, lda, b, ldb, s, rc, r);
 }
 
-// SVD decomposition
-template <typename T>
-static void svd_fact(storage_order layout, char jobu, char jobvt, size_t m,
-                     size_t n, T *a, size_t lda, T *s, T *u, size_t ldu, T *vt,
-                     size_t ldvt, T *work);
-
+template <class T>
+lapack_int gesv(storage_order, lapack_int, lapack_int, T *, lapack_int,
+                lapack_int *, T *, lapack_int);
 template <>
-static void svd_fact(storage_order layout, char jobu, char jobvt, size_t m,
-                     size_t n, float *a, size_t lda, float *s, float *u,
-                     size_t ldu, float *vt, size_t ldvt, float *work) {
-  LAPACKE_sgesvd(cast(layout), jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt,
-                 work);
+inline lapack_int gesv<float>(storage_order o, lapack_int n, lapack_int nr,
+                              float *a, lapack_int lda, lapack_int *p, float *b,
+                              lapack_int ldb) {
+  return LAPACKE_sgesv(cast(o), n, nr, a, lda, p, b, ldb);
+}
+template <>
+inline lapack_int gesv<double>(storage_order o, lapack_int n, lapack_int nr,
+                               double *a, lapack_int lda, lapack_int *p,
+                               double *b, lapack_int ldb) {
+  return LAPACKE_dgesv(cast(o), n, nr, a, lda, p, b, ldb);
 }
 
+template <class T>
+lapack_int trtrs(storage_order, char, char, char, lapack_int, lapack_int,
+                 const T *, lapack_int, T *, lapack_int);
 template <>
-static void svd_fact(storage_order layout, char jobu, char jobvt, size_t m,
-                     size_t n, double *a, size_t lda, double *s, double *u,
-                     size_t ldu, double *vt, size_t ldvt, double *work) {
-  LAPACKE_dgesvd(cast(layout), jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt,
-                 work);
+inline lapack_int trtrs<float>(storage_order o, char u, char t, char d,
+                               lapack_int n, lapack_int nr, const float *a,
+                               lapack_int lda, float *b, lapack_int ldb) {
+  return LAPACKE_strtrs(cast(o), u, t, d, n, nr, a, lda, b, ldb);
 }
-
-// Inverse of a matrix
-template <typename T>
-static void inv(storage_order layout, size_t n, T *a, size_t lda,
-                int32_t *ipiv);
-
 template <>
-static void inv(storage_order layout, size_t n, float *a, size_t lda,
-                int32_t *ipiv) {
-  LAPACKE_sgetrf(cast(layout), n, n, a, lda, ipiv);
-  LAPACKE_sgetri(cast(layout), n, a, lda, ipiv);
+inline lapack_int trtrs<double>(storage_order o, char u, char t, char d,
+                                lapack_int n, lapack_int nr, const double *a,
+                                lapack_int lda, double *b, lapack_int ldb) {
+  return LAPACKE_dtrtrs(cast(o), u, t, d, n, nr, a, lda, b, ldb);
 }
-
-template <>
-static void inv(storage_order layout, size_t n, double *a, size_t lda,
-                int32_t *ipiv) {
-  LAPACKE_dgetrf(cast(layout), n, n, a, lda, ipiv);
-  LAPACKE_dgetri(cast(layout), n, a, lda, ipiv);
-}
-
-} // namespace ten::kernels::lapack
-
+} // namespace kernels::lapack
+} // namespace ten
 #endif
