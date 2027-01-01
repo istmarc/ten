@@ -26,9 +26,7 @@ private:
   storage_type _storage{};
 
 public:
-  stensor_node() noexcept(std::is_nothrow_default_constructible_v<T>) {
-    fill(T{});
-  }
+  stensor_node() noexcept(std::is_nothrow_default_constructible_v<T>) {}
 
   explicit stensor_node(const T &value) noexcept(
       std::is_nothrow_copy_assignable_v<T>) {

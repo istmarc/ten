@@ -1,161 +1,245 @@
-#ifndef TENSEUR_AUTOGRAD
-#define TENSEUR_AUTOGRAD
+#ifndef TEN_AUTOGRAD_HXX
+#define TEN_AUTOGRAD_HXX
 
-#include <ten/functional_types.hxx>
-#include <ten/types.hxx>
+#include <cassert>
+#include <cstddef>
 #include <type_traits>
 
-namespace ten {
+#include <ten/expr.hxx>
+#include <ten/types.hxx>
 
-// Backward gradient using chain rule
-template <class GradientF, class GradientG>
-void backward_chain(GradientF &gradf, GradientG &gradg) {
-   using ftype = std::remove_cvref_t<GradientF>;
-   using gtype = std::remove_cvref_t<GradientG>;
-   // scalar, scalar
-   if constexpr (ten::is_scalar_v<ftype> && ten::is_scalar_v<gtype>) {
-      gradf.value() *= gradg.value();
-   }
-   // tensor, scalar
-   if constexpr (ten::is_tensor_v<ftype> && ten::is_scalar_v<gtype>) {
-      for (size_t i = 0; i < gradf.size(); i++) {
-         gradf[i] *= gradg.value();
-      }
-   }
-   // tensor, tensor
-   if constexpr (ten::is_tensor_v<ftype> && ten::is_tensor_v<gtype>) {
-      if (gradf.size() == gradg.size()) {
-         for (size_t i = 0; i < gradf.size(); i++) {
-            gradf[i] *= gradg[i];
-         }
-      } else {
-         if constexpr (ten::is_vector_v<ftype> && ten::is_vector_v<gtype>) {
-            size_t size = gradf.size();
-            if (size % gradg.size() == 0) {
-               size_t n = size / gradg.size();
-               for (size_t i = 0; i < n; i++) {
-                  gradf[i * n + i] *= gradg[i];
-               }
-            } else {
-               auto val = gradg[0];
-               bool same_values = true;
-               for (size_t i = 0; i < gradg.size(); i++) {
-                  if (std::abs(val - gradg[i]) > 1e-6) {
-                     same_values = false;
-                     break;
-                  }
-               }
-               if (same_values) {
-                  for (size_t i = 0; i < gradf.size(); i++) {
-                     gradf[i] *= val;
-                  }
-               } else {
-                  std::cerr << "backward_chain(vector, vector) cannot be "
-                               "broadcasted\n";
-               }
-            }
-         } else if constexpr (ten::is_matrix_v<ftype> &&
-                              ten::is_vector_v<gtype>) {
-            size_t rows = gradf.shape().dim(0);
-            size_t cols = gradf.shape().dim(1);
-            if (rows == gradg.size()) {
-               for (size_t i = 0; i < cols; i++) {
-                  for (size_t j = 0; j < rows; j++) {
-                     gradf(j, i) *= gradg[j];
-                  }
-               }
-            } else {
-               std::cerr << "backward_chain(matrix,vector) gradient cannot be "
-                            "broadcasted\n";
-            }
-         } else if constexpr (ten::is_matrix_v<ftype> &&
-                              ten::is_matrix_v<gtype>) {
-            size_t rowsf = gradf.shape().dim(0);
-            size_t colsf = gradf.shape().dim(1);
-            size_t rowsg = gradg.shape().dim(0);
-            size_t colsg = gradg.shape().dim(1);
-            bool same_values = true;
-            auto first_value = gradg[0];
-            for (size_t i = 0; i < gradg.size(); i++) {
-               if (std::abs(first_value - gradg[i]) > 1e-6) {
-                  same_values = false;
-                  break;
-               }
-            }
-            // The gradient has the same values
-            if (same_values) {
-               for (size_t i = 0; i < gradf.size(); i++) {
-                  gradf[i] *= first_value;
-               }
-               // [rows x 1] x [rows x 1]
-            } else if (rowsf == rowsg && colsf == 1 && colsg == 1) {
-               for (size_t i = 0; i < rowsf; i++) {
-                  gradf[i] *= gradg[i];
-               }
-               // [rowsf x 1] x [rowsg x 1] with rowsf > rowsg and rowsf % rowsg
-               // == 0
-            } else if (rowsf > rowsg && colsf == 1 && colsg == 1 &&
-                       (rowsf % rowsg == 0)) {
-               size_t j = 0;
-               for (size_t i = 0; i < rowsf; i++) {
-                  if (j >= rowsg) {
-                     j = 0;
-                  }
-                  gradf[i] *= gradg[j];
-                  j++;
-               }
-               // [rowsf x 1] x [rowsg x 1] with rowsf > rowsg and rowsf % rowsg
-               // != 0
-            } else if (rowsf > rowsg && colsf == 1 && colsg == 1 &&
-                       (rowsf % rowsg != 0)) {
-               using value_type = gtype::value_type;
-               value_type mean = 0;
-               for (size_t i = 0; i < gradg.size(); i++) {
-                  mean += gradg[i];
-               }
-               mean /= value_type(gradg.size());
-               for (size_t i = 0; i < gradf.size(); i++) {
-                  gradf[i] *= mean;
-               }
-               // [rows x colsf] x [rows x 1] with colsf > 1
-            } else if (rowsf == rowsg && colsf > 1 && colsg == 1) {
-               for (size_t i = 0; i < colsf; i++) {
-                  for (size_t j = 0; j < rowsf; j++) {
-                     gradf(j, i) *= gradg[j];
-                  }
-               }
-               // [rows x colsf] x [rows x colsg] with colsf < colsg
-            } else if (rowsf == rowsg && colsf < colsg) {
-               for (size_t i = 0; i < colsf; i++) {
-                  for (size_t j = 0; j < rowsf; j++) {
-                     gradf(j, i) *= gradg[j];
-                  }
-               }
-               // [rowsf x cols] x [rowsg x cols] with rowsf < rowsg
-            } else if (colsf == colsg && rowsf < rowsg) {
-               using value_type = gtype::value_type;
-               value_type mean = 0;
-               for (size_t i = 0; i < gradg.size(); i++) {
-                  mean += gradg[i];
-               }
-               mean /= value_type(gradg.size());
-               for (size_t i = 0; i < gradf.size(); i++) {
-                  gradf[i] *= mean;
-               }
-            } else {
-               std::cerr << "backward_chain(matrix, matrix) no implemented\n";
-            }
-         } else {
-            std::cerr << "backward_chain gradient not implemented\n";
-         }
-      }
-   }
-   // scalar, tensor
-   if constexpr (ten::is_scalar_v<ftype> && ten::is_tensor_v<gtype>) {
-      for (size_t i = 0; i < gradf.size(); i++) {
-         gradf.value() *= gradg[i];
-      }
-   }
+namespace ten::autograd::details {
+// Type helpers
+template <class T>
+inline constexpr bool is_expression_v =
+    ten::is_unary_expr_v<std::remove_cvref_t<T>> ||
+    ten::is_binary_expr_v<std::remove_cvref_t<T>>;
+
+template <class T>
+[[nodiscard]] decltype(auto) value_of(T& value) {
+  if constexpr (is_expression_v<T>) {
+    return value.value();
+  } else {
+    return (value);
+  }
+}
+
+// Gradient accumulation
+template <class Gradient, class Seed>
+void accumulate(Gradient& gradient, const Seed& seed) {
+  using gradient_type = std::remove_cvref_t<Gradient>;
+
+  if constexpr (ten::is_scalar_v<gradient_type>) {
+    gradient.value() += seed.value();
+  } else if constexpr (ten::is_tensor_v<gradient_type>) {
+    assert(gradient.size() == seed.size());
+    for (std::size_t i = 0; i < gradient.size(); ++i)
+      gradient[i] += seed[i];
+  }
+}
+
+// Gradient initialization
+template <class Gradient>
+void accumulate_ones(Gradient& gradient) {
+  using gradient_type = std::remove_cvref_t<Gradient>;
+
+  if constexpr (ten::is_scalar_v<gradient_type>) {
+    using value_type = typename gradient_type::value_type;
+    gradient.value() += value_type{1};
+  } else if constexpr (ten::is_tensor_v<gradient_type>) {
+    using value_type = typename gradient_type::value_type;
+    for (std::size_t i = 0; i < gradient.size(); ++i)
+      gradient[i] += value_type{1};
+  }
+}
+
+// Gradient clearing
+template <class Value>
+void clear_gradient(Value& value) {
+  using value_type = std::remove_cvref_t<Value>;
+
+  if (!value.requires_grad())
+    return;
+
+  auto gradient = value.grad();
+
+  if constexpr (ten::is_scalar_v<value_type>) {
+    gradient.value() = typename value_type::value_type{};
+  } else if constexpr (ten::is_tensor_v<value_type>) {
+    using scalar_type = typename value_type::value_type;
+
+    for (std::size_t i = 0; i < gradient.size(); ++i)
+      gradient[i] = scalar_type{};
+  }
+}
+
+// Recursive gradient clearing
+template <class Expression>
+void clear_expression_gradient(Expression& expression) {
+  if (!expression.requires_grad())
+    return;
+
+  clear_gradient(expression.value());
+
+  if constexpr (ten::is_unary_expr_v<Expression>) {
+    auto& input = expression.input();
+    if constexpr (is_expression_v<decltype(input)>) {
+      clear_expression_gradient(input);
+    } else {
+      clear_gradient(input);
+    }
+  } else if constexpr (ten::is_binary_expr_v<Expression>) {
+    auto& left = expression.left();
+    auto& right = expression.right();
+    if constexpr (is_expression_v<decltype(left)>) {
+      clear_expression_gradient(left);
+    } else {
+      clear_gradient(left);
+    }
+    if constexpr (is_expression_v<decltype(right)>) {
+      clear_expression_gradient(right);
+    } else {
+      clear_gradient(right);
+    }
+  }
+}
+
+// Unary backward propagation
+template <class Expression>
+void backward_unary(Expression& expression) {
+  auto& input = expression.input();
+  if (!input.requires_grad())
+    return;
+  auto output_gradient = expression.grad();
+  auto input_gradient = input.grad();
+  auto& input_value = value_of(input);
+  auto& output_value = expression.value();
+  // Implemented by the unary functional objects in functional.hxx.
+  expression.func().grad(
+      input_value,
+      output_value,
+      output_gradient,
+      input_gradient);
+  if constexpr (is_expression_v<decltype(input)>) {
+    backward_expression(input);
+  }
+}
+
+// Binary backward propagation
+template <class Expression>
+void backward_binary(Expression& expression) {
+  auto& left = expression.left();
+  auto& right = expression.right();
+
+  auto output_gradient = expression.grad();
+
+  auto& left_value = value_of(left);
+  auto& right_value = value_of(right);
+  auto& output_value = expression.value();
+
+  if (left.requires_grad()) {
+    auto left_gradient = left.grad();
+    // Implemented by binary functional objects in functional.hxx.
+    expression.func().grad_left(
+        left_value,
+        right_value,
+        output_value,
+        output_gradient,
+        left_gradient);
+    if constexpr (is_expression_v<decltype(left)>)
+      backward_expression(left);
+  }
+
+  if (right.requires_grad()) {
+    auto right_gradient = right.grad();
+    expression.func().grad_right(
+        left_value,
+        right_value,
+        output_value,
+        output_gradient,
+        right_gradient);
+    if constexpr (is_expression_v<decltype(right)>)
+      backward_expression(right);
+  }
+}
+
+// Recursive backward propagation
+template <class Expression>
+void backward_expression(Expression& expression) {
+  if (!expression.requires_grad())
+    return;
+
+  if (!expression.evaluated())
+    expression.eval();
+
+  if constexpr (ten::is_unary_expr_v<Expression>) {
+    backward_unary(expression);
+  } else if constexpr (ten::is_binary_expr_v<Expression>) {
+    backward_binary(expression);
+  }
+}
+
+} // namespace ten::autograd::details
+
+namespace ten {
+/// Compute gradients using a unit seed for every output element.
+///
+/// For a scalar expression, this computes the derivative of the scalar output.
+/// For a tensor expression, this computes the gradient of the sum of its
+/// output elements.
+template <class Expression>
+  requires(ten::is_unary_expr_v<std::remove_cvref_t<Expression>> ||
+           ten::is_binary_expr_v<std::remove_cvref_t<Expression>>)
+void backward(Expression& expression) {
+  if (!expression.evaluated())
+    expression.eval();
+
+  if (!expression.requires_grad())
+    return;
+
+  auto output_gradient = expression.grad();
+
+  autograd::details::accumulate_ones(output_gradient);
+  autograd::details::backward_expression(expression);
+}
+
+/// Compute gradients using a user-provided output seed.
+///
+/// The seed must have the same scalar/tensor structure and dimensions as
+/// the expression output.
+template <class Expression, class Gradient>
+  requires(ten::is_unary_expr_v<std::remove_cvref_t<Expression>> ||
+           ten::is_binary_expr_v<std::remove_cvref_t<Expression>>)
+void backward(Expression& expression, const Gradient& seed) {
+  if (!expression.evaluated())
+    expression.eval();
+
+  if (!expression.requires_grad())
+    return;
+
+  auto output_gradient = expression.grad();
+
+  autograd::details::accumulate(output_gradient, seed);
+  autograd::details::backward_expression(expression);
+}
+
+/// Clear the gradient of a scalar or tensor.
+template <class Value>
+  requires(ten::is_scalar_v<std::remove_cvref_t<Value>> ||
+           ten::is_tensor_v<std::remove_cvref_t<Value>>)
+void zero_grad(Value& value) {
+  autograd::details::clear_gradient(value);
+}
+
+/// Clear the gradients of all values in an expression graph.
+template <class Expression>
+  requires(ten::is_unary_expr_v<std::remove_cvref_t<Expression>> ||
+           ten::is_binary_expr_v<std::remove_cvref_t<Expression>>)
+void zero_grad(Expression& expression) {
+  if (!expression.evaluated())
+    expression.eval();
+
+  autograd::details::clear_expression_gradient(expression);
 }
 
 } // namespace ten

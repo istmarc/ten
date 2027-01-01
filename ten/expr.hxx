@@ -1,128 +1,89 @@
 #ifndef TEN_EXPR_HXX
 #define TEN_EXPR_HXX
 
+#include <cassert>
 #include <memory>
-#include <optional>
 #include <type_traits>
+#include <utility>
 
 #include <ten/functions.hxx>
 #include <ten/types.hxx>
-
 #include <ten/functional.hxx>
-
-// #include <ten/autograd.hxx>
 
 namespace ten::details {
 
-// Input type
-template <class> struct input_type;
+// Input and output type traits
+template <class>
+struct input_type;
 
-template <class T> struct input_type<scalar<T>> {
+template <class T>
+struct input_type<scalar<T>> {
   using type = scalar<T>;
 };
 
-template <class T> struct input_type<tensor<T>> {
+template <class T>
+struct input_type<tensor<T>> {
   using type = tensor<T>;
 };
 
-// Output type
-template <class> struct output_type;
-
-template <class T> struct output_type<scalar<T>> {
-  using type = scalar<T>;
-};
-
-template <class T> struct output_type<tensor<T>> {
-  using type = tensor<T>;
-};
-
-// Input type of a unary expr
 template <class Input, class Output, class Func>
-  requires(ten::is_tensor_v<Input> || ten::is_scalar_v<Input>)
+  requires(ten::is_scalar_v<Input> || ten::is_tensor_v<Input>)
 struct input_type<ten::unary_expr<Input, Output, Func>> {
   using type = Input;
 };
+
 template <class Input, class Output, class Func>
   requires(ten::is_unary_expr_v<Input> || ten::is_binary_expr_v<Input>)
 struct input_type<ten::unary_expr<Input, Output, Func>> {
   using type = typename Input::output_type;
 };
 
-// Output type of a unary expr
+template <class>
+struct output_type;
+
+template <class T>
+struct output_type<scalar<T>> {
+  using type = scalar<T>;
+};
+
+template <class T>
+struct output_type<tensor<T>> {
+  using type = tensor<T>;
+};
+
 template <class Input, class Output, class Func>
-struct output_type<::ten::unary_expr<Input, Output, Func>> {
+struct output_type<ten::unary_expr<Input, Output, Func>> {
   using type = Output;
 };
 
-// Output type of a binary expr
 template <class X, class Y, class Output, class Func>
 struct output_type<ten::binary_expr<X, Y, Output, Func>> {
   using type = Output;
 };
 
-/*
-
-template <class Left, class Right, class Output, template <typename...> class F,
-          class... Args>
-struct input_type<::ten::binary_expr<Left, Right, Output, F, Args...>> {
-   using type = typename ::ten::binary_expr<Left, Right, Output, F,
-                                            Args...>::output_type;
-};*/
-
-/*
-template <class Left, class Right, class Output, template <typename...> class F,
-          class... Args>
-struct output_type<::ten::binary_expr<Left, Right, Output, F, Args...>> {
-   using type = typename ::ten::binary_expr<Left, Right, Output, F,
-                                            Args...>::output_type;
-};
-
-// Input shape
-template <Tensor T> static inline auto input_shape(T &t) -> decltype(auto) {
-   return t.shape();
+// Resolve the evaluated value of an expression operand
+template <class T>
+[[nodiscard]] inline T& evaluated_value(T& value) noexcept {
+  return value;
 }
 
-template <UnaryExpr ExprType>
-static inline auto input_shape(ExprType &expr) -> decltype(auto) {
-   return expr.value().shape();
+template <class T>
+  requires(ten::is_unary_expr_v<T> || ten::is_binary_expr_v<T>)
+[[nodiscard]] inline auto& evaluated_value(T& expression) {
+  return expression.value();
 }
 
-template <BinaryExpr ExprType>
-static inline auto input_shape(ExprType &expr) -> decltype(auto) {
-   return expr.value().shape();
+// Resolve the shared node passed to functional operations
+template <class T>
+[[nodiscard]] inline std::shared_ptr<T>
+input_node(const std::shared_ptr<T>& value) noexcept {
+  return value;
 }
 
-// Input value
-template <Scalar T> static inline auto input_value(T &t) { return t; }
-
-template <Tensor T> static inline auto input_value(T &t) { return t; }
-
-template <UnaryExpr ExprType> static inline auto input_value(ExprType &expr) {
-   return expr.value();
-}
-
-template <BinaryExpr ExprType> static inline auto input_value(ExprType &expr) {
-   return expr.value();
-}
-*/
-
-// Input node
-template <Scalar T> static inline auto input_node(std::shared_ptr<T> &t) {
-  return t;
-}
-
-template <Tensor T> static inline auto input_node(std::shared_ptr<T> &t) {
-  return t;
-}
-
-template <UnaryExpr ExprType>
-static inline auto input_node(std::shared_ptr<ExprType> &expr) {
-  return expr->value_node();
-}
-
-template <BinaryExpr ExprType>
-static inline auto input_node(std::shared_ptr<ExprType> &expr) {
-  return expr->value_node();
+template <class T>
+  requires(ten::is_unary_expr_v<T> || ten::is_binary_expr_v<T>)
+[[nodiscard]] inline auto input_node(const std::shared_ptr<T>& expression) {
+  return expression->value_node();
 }
 
 } // namespace ten::details
@@ -130,310 +91,413 @@ static inline auto input_node(std::shared_ptr<ExprType> &expr) {
 namespace ten {
 
 // Unary node
-template <class Input, class Output, class Func> struct unary_node {
+template <class Input, class Output, class Func>
+struct unary_node {
   using input_type = Input;
   using output_type = Output;
-  using Func_type = Func;
-
-  bool _evaluated = false;
-  // bool _retain_grad = false;
-  Func *_func = nullptr;
-  std::shared_ptr<Input> _input = nullptr;
-  std::shared_ptr<Output> _value = nullptr;
-
-  /// Return the input
-  [[nodiscard]] inline Input &input() const { return *_input.get(); }
-
-  /// Return the input node
-  [[nodiscard]] inline std::shared_ptr<Input> input_node() { return _input; }
-
-  /// Return the output
-  [[nodiscard]] inline Output &value() const { return *_value.get(); }
-
-  /// Return the std::shared_ptr to the output
-  [[nodiscard]] inline std::shared_ptr<Output> value_node() { return _value; }
-
-  // Construct a unary node from input and function
-  unary_node(input_type &inp, Func *f) noexcept
-      : _func(f), _input(std::make_shared<input_type>(inp)) {}
-
-  ~unary_node() { delete _func; }
-};
-
-// \class unary_expr
-// Apply a function to a tensor, column or row
-// template <class Input, class Output, template <typename...> class Func,
-// typename... Args>
-template <class Input, class Output, class Func> class unary_expr : ten::expr {
-public:
-  using node_type = ::ten::unary_node<Input, Output, Func>;
-
-  using input_type = node_type::input_type;
-  using output_type = node_type::output_type;
   using func_type = Func;
 
-  using value_type = typename input_type::value_type;
+  bool _evaluated = false;
+  bool _retain_grad = false;
 
+  std::unique_ptr<Func> _func;
+  std::shared_ptr<Input> _input;
+  std::shared_ptr<Output> _value;
+
+  [[nodiscard]] Input& input() noexcept {
+    return *_input;
+  }
+
+  [[nodiscard]] const Input& input() const noexcept {
+    return *_input;
+  }
+
+  [[nodiscard]] std::shared_ptr<Input> input_node() const noexcept {
+    return _input;
+  }
+
+  [[nodiscard]] Output& value() noexcept {
+    assert(_value);
+    return *_value;
+  }
+
+  [[nodiscard]] const Output& value() const noexcept {
+    assert(_value);
+    return *_value;
+  }
+
+  [[nodiscard]] std::shared_ptr<Output> value_node() const noexcept {
+    return _value;
+  }
+
+  [[nodiscard]] Func& func() noexcept {
+    assert(_func);
+    return *_func;
+  }
+
+  [[nodiscard]] const Func& func() const noexcept {
+    assert(_func);
+    return *_func;
+  }
+
+  unary_node(Input& input, Func* function)
+      : _func(function),
+        _input(std::make_shared<Input>(input)) {}
+
+  unary_node(const unary_node&) = delete;
+  unary_node& operator=(const unary_node&) = delete;
+
+  unary_node(unary_node&&) noexcept = default;
+  unary_node& operator=(unary_node&&) noexcept = default;
+};
+
+// Unary expression
+template <class Input, class Output, class Func>
+class unary_expr : public ten::expr {
+public:
+  using node_type = unary_node<Input, Output, Func>;
+
+  using input_type = typename node_type::input_type;
+  using output_type = typename node_type::output_type;
+  using func_type = typename node_type::func_type;
+
+  using value_type = typename output_type::value_type;
   using expr_type = unary_expr<Input, Output, Func>;
 
 private:
-  std::shared_ptr<node_type> _node = nullptr;
+  std::shared_ptr<node_type> _node;
 
 public:
-  unary_expr() {}
-  ~unary_expr() {}
+  unary_expr() = default;
 
-  /// Construct a unary expr
-  unary_expr(input_type &inp, Func *f) noexcept {
-    _node = std::make_shared<node_type>(inp, f);
+  unary_expr(Input& input, Func* function)
+      : _node(std::make_shared<node_type>(input, function)) {}
+
+  unary_expr(const unary_expr&) noexcept = default;
+  unary_expr(unary_expr&&) noexcept = default;
+
+  unary_expr& operator=(const unary_expr&) noexcept = default;
+  unary_expr& operator=(unary_expr&&) noexcept = default;
+
+  ~unary_expr() = default;
+
+  [[nodiscard]] bool valid() const noexcept {
+    return static_cast<bool>(_node);
   }
 
-  /// Requires gradient
-  [[nodiscard]] inline bool requires_grad() {
-    return _node->_input.get()->requires_grad();
+  [[nodiscard]] bool requires_grad() const {
+    assert(_node);
+    return _node->_input->requires_grad();
   }
 
-  /// Retain the gradient
-  [[nodiscard]] inline bool has_retain_grad() { return _node->_retain_grad; }
+  [[nodiscard]] bool has_retain_grad() const noexcept {
+    assert(_node);
+    return _node->_retain_grad;
+  }
 
-  // Retain the gradient for this node
-  void retain_grad() { _node->_retain_grad = true; }
+  void retain_grad() noexcept {
+    assert(_node);
+    _node->_retain_grad = true;
+  }
 
-  /// Return the input
-  [[nodiscard]] inline Input &input() { return *_node->_input.get(); }
+  [[nodiscard]] Input& input() noexcept {
+    assert(_node);
+    return *_node->_input;
+  }
 
-  /// Return the input node
-  [[nodiscard]] inline std::shared_ptr<Input> input_node() {
+  [[nodiscard]] const Input& input() const noexcept {
+    assert(_node);
+    return *_node->_input;
+  }
+
+  [[nodiscard]] std::shared_ptr<Input> input_node() const noexcept {
+    assert(_node);
     return _node->_input;
   }
 
-  /// Returns whether the expression is evaluated
-  [[nodiscard]] inline bool evaluated() { return _node->_evaluated; }
+  [[nodiscard]] bool evaluated() const noexcept {
+    return _node && _node->_evaluated;
+  }
 
-  /// Returns the evaluated expression of type ten::scalar or ten::tensor
-  [[nodiscard]] inline Output &value() { return *_node->_value.get(); }
+  [[nodiscard]] Output& value() noexcept {
+    assert(evaluated());
+    return *_node->_value;
+  }
 
-  /// Return the node to the evaluated expression of type ten::scalar or
-  /// ten::tensor
-  [[nodiscard]] inline std::shared_ptr<Output> &value_node() {
+  [[nodiscard]] const Output& value() const noexcept {
+    assert(evaluated());
+    return *_node->_value;
+  }
+
+  [[nodiscard]] std::shared_ptr<Output> value_node() const noexcept {
+    assert(_node);
     return _node->_value;
   }
 
-  [[nodiscard]] auto grad() noexcept -> Output {
-    return _node->_value.get()->grad();
+  [[nodiscard]] Func& func() noexcept {
+    assert(_node);
+    return _node->func();
   }
 
-  /// Evaluate the expression
-  [[maybe_unused]] auto eval() noexcept -> Output {
-    if (evaluated())
-      return _node->value();
+  [[nodiscard]] const Func& func() const noexcept {
+    assert(_node);
+    return _node->func();
+  }
 
-    // Evaluate input
-    if constexpr (::ten::is_unary_expr<Input>::value ||
-                  ::ten::is_binary_expr<Input>::value) {
-      if (!_node->_input->evaluated()) {
+  [[nodiscard]] auto grad() {
+    assert(evaluated());
+    return _node->_value->grad();
+  }
+
+  // Evaluate the expression. The result is cached in the shared node.
+  [[maybe_unused]] Output eval() {
+    assert(_node);
+
+    if (_node->_evaluated)
+      return *_node->_value;
+
+    if constexpr (ten::is_unary_expr_v<Input> ||
+                  ten::is_binary_expr_v<Input>) {
+      if (!_node->_input->evaluated())
         _node->_input->eval();
-      }
     }
 
-    // Evaluate
-    if constexpr (::ten::is_scalar<Input>::value || ::ten::is_tensor_v<Input> ||
-                  ::ten::is_diagonal_v<Input> ||
-                  ::ten::is_sparse_tensor_v<Input>) {
-      _node->_func->call(_node->_input, _node->_value);
-    }
+    auto input = ten::details::input_node(_node->_input);
+    _node->func().call(input, _node->_value);
 
-    if constexpr (::ten::is_unary_expr_v<Input> ||
-                  ::ten::is_binary_expr_v<Input>) {
-      auto input_node = _node->_input->value_node();
-      _node->_func->call(input_node, _node->_value);
-    }
-
-    // This expression has been evaluated
     _node->_evaluated = true;
 
-    return _node->value();
+    return *_node->_value;
   }
 };
 
-template <class X, class Y, class Output, class Func> struct binary_node {
-  /// Left input type
+// Binary node
+template <class X, class Y, class Output, class Func>
+struct binary_node {
   using left_type = X;
-
-  /// Right input type
   using right_type = Y;
-
-  /// Output type
   using output_type = Output;
-
-  /// Function type
   using func_type = Func;
 
-  /// Flag for evaluated expression
   bool _evaluated = false;
-  // Retain the gradient
   bool _retain_grad = false;
-  /// Function
-  Func *_func = nullptr;
-  /// Left input
-  std::shared_ptr<X> _left = nullptr;
-  /// Right input
-  std::shared_ptr<Y> _right = nullptr;
-  /// Output value
-  std::shared_ptr<Output> _value = nullptr;
 
-  /// Returns the left input
-  [[nodiscard]] X &left() const { return *_left.get(); }
+  std::unique_ptr<Func> _func;
 
-  /// Returns a std::shared_ptr to the left input
-  [[nodiscard]] std::shared_ptr<X> left_node() const { return _left; }
+  std::shared_ptr<X> _left;
+  std::shared_ptr<Y> _right;
+  std::shared_ptr<Output> _value;
 
-  // Returns the right input
-  [[nodiscard]] Y &right() const { return *_right.get(); }
+  [[nodiscard]] X& left() noexcept {
+    return *_left;
+  }
 
-  /// Returns a std::shared_ptr to the right input
-  [[nodiscard]] std::shared_ptr<Y> right_node() const { return _right; }
+  [[nodiscard]] const X& left() const noexcept {
+    return *_left;
+  }
 
-  /// return the output
-  [[nodiscard]] Output &value() const { return *_value.get(); }
+  [[nodiscard]] std::shared_ptr<X> left_node() const noexcept {
+    return _left;
+  }
 
-  /// return a std::shared_ptr to the output
-  [[nodiscard]] std::shared_ptr<Output> value_node() const { return _value; }
+  [[nodiscard]] Y& right() noexcept {
+    return *_right;
+  }
 
-  /// Construct a binary node
-  binary_node(X &l, Y &r, Func *f) noexcept
-      : _left(std::make_shared<X>(l)), _right(std::make_shared<Y>(r)),
-        _func(f) {}
+  [[nodiscard]] const Y& right() const noexcept {
+    return *_right;
+  }
 
-  ~binary_node() { delete _func; }
+  [[nodiscard]] std::shared_ptr<Y> right_node() const noexcept {
+    return _right;
+  }
+
+  [[nodiscard]] Output& value() noexcept {
+    assert(_value);
+    return *_value;
+  }
+
+  [[nodiscard]] const Output& value() const noexcept {
+    assert(_value);
+    return *_value;
+  }
+
+  [[nodiscard]] std::shared_ptr<Output> value_node() const noexcept {
+    return _value;
+  }
+
+  [[nodiscard]] Func& func() noexcept {
+    assert(_func);
+    return *_func;
+  }
+
+  [[nodiscard]] const Func& func() const noexcept {
+    assert(_func);
+    return *_func;
+  }
+
+  binary_node(X& left, Y& right, Func* function)
+      : _func(function),
+        _left(std::make_shared<X>(left)),
+        _right(std::make_shared<Y>(right)) {}
+
+  binary_node(const binary_node&) = delete;
+  binary_node& operator=(const binary_node&) = delete;
+
+  binary_node(binary_node&&) noexcept = default;
+  binary_node& operator=(binary_node&&) noexcept = default;
 };
 
-// \class binary_expr
-// Binary expresion
-// Left and Right can be scalar, tensor, row, column, unary_expr or binary_expr
+// Binary expression
 template <class X, class Y, class Output, class Func>
-class binary_expr : ten::expr {
+class binary_expr : public ten::expr {
 public:
-  /// Left input type
   using left_type = X;
-
-  /// Right input type
   using right_type = Y;
-
-  /// Output type
   using output_type = Output;
-
   using func_type = Func;
 
   using node_type = binary_node<X, Y, Output, Func>;
 
-  using value_type = output_type::value_type;
-
+  using value_type = typename output_type::value_type;
   using expr_type = binary_expr<X, Y, Output, Func>;
 
 private:
-  std::shared_ptr<node_type> _node = nullptr;
+  std::shared_ptr<node_type> _node;
 
 public:
-  binary_expr() {}
+  binary_expr() = default;
 
-  ~binary_expr() {}
+  binary_expr(X& left, Y& right, Func* function)
+      : _node(std::make_shared<node_type>(left, right, function)) {}
 
-  /// Construct a binary expr
-  binary_expr(X &l, Y &r, Func *f) noexcept {
-    _node = std::make_shared<node_type>(l, r, f);
+  binary_expr(const binary_expr&) noexcept = default;
+  binary_expr(binary_expr&&) noexcept = default;
+
+  binary_expr& operator=(const binary_expr&) noexcept = default;
+  binary_expr& operator=(binary_expr&&) noexcept = default;
+
+  ~binary_expr() = default;
+
+  [[nodiscard]] bool valid() const noexcept {
+    return static_cast<bool>(_node);
   }
 
-  /// Requires gradient
-  [[nodiscard]] inline bool requires_left_grad() {
-    return _node->_left.requires_grad();
-  }
-  [[nodiscard]] inline bool requires_right_grad() {
-    return _node->_right.requires_grad();
+  [[nodiscard]] bool requires_left_grad() const {
+    assert(_node);
+    return _node->_left->requires_grad();
   }
 
-  // Retain gradient
-  void retain_grad() { _node->_retain_grad = true; }
+  [[nodiscard]] bool requires_right_grad() const {
+    assert(_node);
+    return _node->_right->requires_grad();
+  }
 
-  /// Returns whether the node has retain_grad
-  [[nodiscard]] inline bool has_retain_grad() const {
+  [[nodiscard]] bool requires_grad() const {
+    return requires_left_grad() || requires_right_grad();
+  }
+
+  void retain_grad() noexcept {
+    assert(_node);
+    _node->_retain_grad = true;
+  }
+
+  [[nodiscard]] bool has_retain_grad() const noexcept {
+    assert(_node);
     return _node->_retain_grad;
   }
 
-  /// Returns the left input
-  [[nodiscard]] X &left() const { return *(_node->_left.get()); }
-
-  /// Returns a std::shared_ptr to the left input
-  [[nodiscard]] std::shared_ptr<X> &left_node() const { return _node->_left; }
-
-  // Returns the right input
-  [[nodiscard]] Y &right() const { return *(_node->_right.get()); }
-
-  /// Returns a std::shared_ptr to the right input
-  [[nodiscard]] std::shared_ptr<Y> right_node() const { return _node->_right; }
-
-  // Left gradient
-  /*
-  [[nodiscard]] auto left_grad() const {
-     if constexpr (::ten::is_tensor_v<Left> || ::ten::is_scalar_v<Left>) {
-        return _node->_left->grad();
-     } else {
-        return _node->_left->value().grad();
-     }
+  [[nodiscard]] X& left() noexcept {
+    assert(_node);
+    return *_node->_left;
   }
 
-  // Right gradient
-  [[nodiscard]] auto right_grad() const {
-     if constexpr (::ten::is_tensor_v<Right> || ::ten::is_scalar_v<Right>) {
-        return _node->_right->grad();
-     } else {
-        return _node->_right->value().grad();
-     }
-  }*/
+  [[nodiscard]] const X& left() const noexcept {
+    assert(_node);
+    return *_node->_left;
+  }
 
-  /// Returns whether the expression is evaluated
-  [[nodiscard]] inline bool evaluated() const { return _node->_evaluated; }
+  [[nodiscard]] std::shared_ptr<X> left_node() const noexcept {
+    assert(_node);
+    return _node->_left;
+  }
 
-  /// Returns the the evaluated expression of type ten::scalar or ten::tensor
-  [[nodiscard]] Output &value() { return *(_node->_value.get()); }
+  [[nodiscard]] Y& right() noexcept {
+    assert(_node);
+    return *_node->_right;
+  }
 
-  /// Returns the the std::shared_ptr to the evaluated expression of type
-  /// ten::scalar or ten::tensor
-  [[nodiscard]] std::shared_ptr<Output> value_node() { return _node->_value; }
+  [[nodiscard]] const Y& right() const noexcept {
+    assert(_node);
+    return *_node->_right;
+  }
 
-  /// Evaluate a binary expression
-  /// If the input expression has not been evaluated, it will evaluate it
-  /// recursively before evaluating this expression
-  [[maybe_unused]] auto eval() noexcept -> output_type {
-    if (evaluated())
-      return _node->value();
+  [[nodiscard]] std::shared_ptr<Y> right_node() const noexcept {
+    assert(_node);
+    return _node->_right;
+  }
 
-    // Evaluate the left expr
-    using left_type = std::remove_cvref_t<X>;
-    if constexpr (::ten::is_unary_expr_v<left_type> ||
-                  ::ten::is_binary_expr_v<left_type>) {
-      if (!_node->_left->evaluated()) {
+  [[nodiscard]] bool evaluated() const noexcept {
+    return _node && _node->_evaluated;
+  }
+
+  [[nodiscard]] Output& value() noexcept {
+    assert(evaluated());
+    return *_node->_value;
+  }
+
+  [[nodiscard]] const Output& value() const noexcept {
+    assert(evaluated());
+    return *_node->_value;
+  }
+
+  [[nodiscard]] std::shared_ptr<Output> value_node() const noexcept {
+    assert(_node);
+    return _node->_value;
+  }
+
+  [[nodiscard]] Func& func() noexcept {
+    assert(_node);
+    return _node->func();
+  }
+
+  [[nodiscard]] const Func& func() const noexcept {
+    assert(_node);
+    return _node->func();
+  }
+
+  [[nodiscard]] auto grad() {
+    assert(evaluated());
+    return _node->_value->grad();
+  }
+
+  // Evaluate both operands before invoking the binary operation.
+  [[maybe_unused]] Output eval() {
+    assert(_node);
+
+    if (_node->_evaluated)
+      return *_node->_value;
+
+    if constexpr (ten::is_unary_expr_v<X> ||
+                  ten::is_binary_expr_v<X>) {
+      if (!_node->_left->evaluated())
         _node->_left->eval();
-      }
     }
-    // Evaluate the right expr
-    using right_type = std::remove_cvref_t<Y>;
-    if constexpr (::ten::is_unary_expr_v<right_type> ||
-                  ::ten::is_binary_expr_v<right_type>) {
-      if (!_node->_right->evaluated()) {
+
+    if constexpr (ten::is_unary_expr_v<Y> ||
+                  ten::is_binary_expr_v<Y>) {
+      if (!_node->_right->evaluated())
         _node->_right->eval();
-      }
     }
 
-    // Call the function
-    auto left_node = ::ten::details::input_node(_node->_left);
-    auto right_node = ::ten::details::input_node(_node->_right);
-    _node->_func->call(left_node, right_node, _node->_value);
+    auto left = ten::details::input_node(_node->_left);
+    auto right = ten::details::input_node(_node->_right);
 
-    // This expression has been evaluated
+    _node->func().call(left, right, _node->_value);
+
     _node->_evaluated = true;
 
-    return _node->value();
+    return *_node->_value;
   }
 };
 
