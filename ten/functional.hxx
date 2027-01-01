@@ -2,10 +2,15 @@
 #define TEN_FUNCTIONAL_HXX
 
 #include "kernels/binary_ops.hxx"
+
+#include <algorithm>
 #include <cmath>
+#include <complex>
+#include <cstddef>
 #include <initializer_list>
 #include <memory>
 #include <type_traits>
+#include <utility>
 
 #include <ten/kernels/host>
 #include <ten/types.hxx>
@@ -16,7 +21,11 @@ enum class binary_operation;
 }
 
 namespace ten::details {
+
+// -----------------------------------------------------------------------------
 // Arithmetic type promotion
+// -----------------------------------------------------------------------------
+
 template <class T, class U,
           bool IsComplex = ten::is_complex<std::remove_cvref_t<T>>::value ||
                            ten::is_complex<std::remove_cvref_t<U>>::value>
@@ -47,6 +56,10 @@ public:
 template <class T, class U>
 using promoted_value_type_t = typename promoted_value_type<T, U>::type;
 
+// -----------------------------------------------------------------------------
+// Common result types
+// -----------------------------------------------------------------------------
+
 template <class, class> struct common_type;
 
 // Tensor, Tensor
@@ -76,333 +89,397 @@ template <Tensor X, Scalar Y> struct common_type<X, Y> {
 template <class X, class Y>
 using common_type_t = typename common_type<X, Y>::type;
 
-/// Multiplication result
+// -----------------------------------------------------------------------------
+// Multiplication result types
+// -----------------------------------------------------------------------------
+
 template <class, class> struct mul_result;
 
 template <class X, class Y>
 using mul_result_t = typename mul_result<X, Y>::type;
 
-// scalar * scalar
+// Scalar * Scalar
 template <Scalar X, Scalar Y> struct mul_result<X, Y> {
   using value_type =
       promoted_value_type_t<typename X::value_type, typename Y::value_type>;
-  using type = ::ten::scalar<value_type>;
+
+  using type = ten::scalar<value_type>;
 };
 
-// tensor * tensor
+// Tensor * Tensor
 template <Tensor X, Tensor Y> struct mul_result<X, Y> {
   using value_type =
       promoted_value_type_t<typename X::value_type, typename Y::value_type>;
+
   using type = tensor<value_type>;
 };
 
-// scalar * tensor
+// Scalar * Tensor
 template <Scalar X, Tensor Y> struct mul_result<X, Y> {
   using type = Y;
 };
 
-// tensor * scalar
+// Tensor * Scalar
 template <Tensor X, Scalar Y> struct mul_result<X, Y> {
   using type = X;
 };
 
-/// scalar * unary_expr
+// Scalar * Unary expression
 template <Scalar X, UnaryExpr Y> struct mul_result<X, Y> {
-  using type = std::remove_cvref_t<Y>::output_type;
+  using type = typename std::remove_cvref_t<Y>::output_type;
 };
 
-/// scalar * binary_expr
+// Scalar * Binary expression
 template <Scalar X, BinaryExpr Y> struct mul_result<X, Y> {
-  using type = std::remove_cvref_t<Y>::output_type;
+  using type = typename std::remove_cvref_t<Y>::output_type;
 };
 
-/// unary_expr * scalar
+// Unary expression * Scalar
 template <UnaryExpr X, Scalar Y> struct mul_result<X, Y> {
-  using type = std::remove_cvref_t<X>::output_type;
+  using type = typename std::remove_cvref_t<X>::output_type;
 };
 
-/// binary_expr * scalar
+// Binary expression * Scalar
 template <BinaryExpr X, Scalar Y> struct mul_result<X, Y> {
-  using type = std::remove_cvref_t<X>::output_type;
+  using type = typename std::remove_cvref_t<X>::output_type;
 };
 
-/// unary_expr * tensor
+// Unary expression * Tensor
 template <UnaryExpr X, Tensor Y> struct mul_result<X, Y> {
-  using evaluated_type = std::remove_cvref_t<X>::output_type;
+  using evaluated_type = typename std::remove_cvref_t<X>::output_type;
+
   using type = mul_result_t<evaluated_type, Y>;
 };
 
-/// binary_expr * tensor
+// Binary expression * Tensor
 template <BinaryExpr X, Tensor Y> struct mul_result<X, Y> {
-  using evaluated_type = std::remove_cvref_t<X>::output_type;
+  using evaluated_type = typename std::remove_cvref_t<X>::output_type;
+
   using type = mul_result_t<evaluated_type, Y>;
 };
 
-/// tensor * unary_expr
+// Tensor * Unary expression
 template <Tensor X, UnaryExpr Y> struct mul_result<X, Y> {
-  using evaluated_type = std::remove_cvref_t<Y>::output_type;
+  using evaluated_type = typename std::remove_cvref_t<Y>::output_type;
+
   using type = mul_result_t<evaluated_type, X>;
 };
 
-/// tensor * binary_expr
+// Tensor * Binary expression
 template <Tensor X, BinaryExpr Y> struct mul_result<X, Y> {
-  using evaluated_type = std::remove_cvref_t<Y>::output_type;
+  using evaluated_type = typename std::remove_cvref_t<Y>::output_type;
+
   using type = mul_result_t<evaluated_type, X>;
 };
 
-/*
-// TODO reshape result
-template <class X> struct reshape_result {
-  using type = tensor<typename X::value_type>;
-};
+// -----------------------------------------------------------------------------
+// Gradient helpers
+// -----------------------------------------------------------------------------
 
-// dynamic transpose result
-template <class X> struct transpose_result {
-  using type = tensor<typename X::value_type>;
-};*/
+template <class T>
+inline constexpr bool is_differentiable_value_v =
+    ten::is_scalar_v<std::remove_cvref_t<T>> ||
+    ten::is_tensor_v<std::remove_cvref_t<T>>;
 
+// Number of elements in a scalar or tensor
+template <class T>
+[[nodiscard]] inline std::size_t gradient_size(const T &value) noexcept {
+  using value_type = std::remove_cvref_t<T>;
+
+  if constexpr (ten::is_scalar_v<value_type>) {
+    return 1;
+  } else {
+    return value.size();
+  }
+}
+
+// Read an element from a scalar or tensor
+template <class T>
+[[nodiscard]] inline decltype(auto) gradient_element(const T &value,
+                                                     std::size_t index) {
+  using value_type = std::remove_cvref_t<T>;
+
+  if constexpr (ten::is_scalar_v<value_type>) {
+    (void)index;
+    return value.value();
+  } else {
+    return value[index];
+  }
+}
+
+// Add a contribution to a scalar or tensor gradient
+template <class Gradient, class Value>
+inline void add_gradient(Gradient &gradient, std::size_t index,
+                         const Value &contribution) {
+  using gradient_type = std::remove_cvref_t<Gradient>;
+
+  if constexpr (ten::is_scalar_v<gradient_type>) {
+    (void)index;
+    gradient.value() += contribution;
+  } else {
+    gradient[index] += contribution;
+  }
+}
+
+// Add an elementwise contribution, supporting scalar broadcasting
+template <class Gradient, class Source, class Derivative>
+inline void add_elementwise_gradient(Gradient &gradient, const Source &source,
+                                     Derivative &&derivative) {
+  using gradient_type = std::remove_cvref_t<Gradient>;
+  using source_type = std::remove_cvref_t<Source>;
+
+  if constexpr (ten::is_scalar_v<gradient_type>) {
+    gradient.value() += derivative(source.value(), std::size_t{0});
+  } else {
+    const std::size_t count = gradient.size();
+
+    if constexpr (ten::is_scalar_v<source_type>) {
+      const auto source_value = source.value();
+
+      for (std::size_t i = 0; i < count; ++i) {
+        gradient[i] += derivative(source_value, i);
+      }
+    } else {
+      for (std::size_t i = 0; i < count; ++i) {
+        gradient[i] += derivative(source[i], i);
+      }
+    }
+  }
+}
+
+// Accumulate tensor contributions into a scalar gradient.
+// This is required for scalar-tensor broadcast operations.
+template <class ScalarGradient, class TensorValue, class Derivative>
+inline void reduce_gradient_to_scalar(ScalarGradient &gradient,
+                                      const TensorValue &value,
+                                      Derivative &&derivative) {
+  using gradient_type = std::remove_cvref_t<ScalarGradient>;
+
+  static_assert(ten::is_scalar_v<gradient_type>);
+
+  for (std::size_t i = 0; i < value.size(); ++i) {
+    gradient.value() += derivative(value[i], i);
+  }
+}
 } // namespace ten::details
 
 namespace ten::functional {
-////////////////////////////////////////////////////////////////////////////////
-// Functions types
+
 struct func {
-  virtual ~func() {}
+  virtual ~func() = default;
 };
 
-// template <bool params = false, bool with_shape = false> struct func : public
-// abstract_func {};
-
-/*template <class Func> struct has_params {
-   static constexpr bool value = std::is_base_of_v<func<true, true>, Func> ||
-                                 std::is_base_of_v<func<true, false>, Func>;
-};
-
-template <class Func> struct has_shape {
-   static constexpr bool value = std::is_base_of_v<func<true, true>, Func> ||
-                                 std::is_base_of_v<func<false, true>, Func>;
-};*/
-
-////////////////////////////////////////////////////////////////////////////////
-// Unary functions
-
-/// Square root
+// Square root
 template <class X, class Y>
-  requires(
-      ((::ten::is_tensor_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-       ::ten::is_tensor_v<Y>) ||
-      (::ten::is_scalar_v<X> && ::ten::is_scalar_v<Y>))
+  requires(((ten::is_tensor_v<X> || ten::is_column_v<X> || ten::is_row_v<X>) &&
+            ten::is_tensor_v<Y>) ||
+           (ten::is_scalar_v<X> && ten::is_scalar_v<Y>))
 struct sqrt : func {
-  static constexpr std::string name() { return std::string("sqrt"); }
-
-  using value_type = X::value_type;
-  using output_value_type = Y::value_type;
+  using value_type = typename X::value_type;
+  using output_value_type = typename Y::value_type;
   using output_type = Y;
 
+  static constexpr std::string name() { return "sqrt"; }
+
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
-    if constexpr (::ten::is_scalar_v<X> && ::ten::is_scalar_v<Y>) {
-      if (!y) {
+    if constexpr (ten::is_scalar_v<X>) {
+      if (!y)
         y = std::make_shared<Y>();
-      }
-      y.value() = std::sqrt(x.value());
-    }
-    if constexpr (::ten::is_tensor_v<X> || ::ten::is_column_v<X> ||
-                  ::ten::is_row_v<X>) {
+
+      y->value() = std::sqrt(x->value());
+    } else {
       if (!y) {
         y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
                                 x->storage_order());
       }
-      for (size_t i = 0; i < x->size(); i++) {
-        (*y.get())[i] =
-            std::sqrt(static_cast<output_value_type>((*x.get())[i]));
+
+      for (std::size_t i = 0; i < x->size(); ++i) {
+        (*y)[i] = std::sqrt(static_cast<output_value_type>((*x)[i]));
       }
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        std::cerr << "ten::functional::sqrt gradient incompatible shapes\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = 1 / (2 * std::sqrt(x[i]));
-        }
-     }
-  }*/
+  // d(sqrt(x)) = 1 / (2 * sqrt(x))
+  void grad(const X &x, const Y &y, const Y &output_gradient,
+            X &input_gradient) const {
+    const std::size_t count = ten::details::gradient_size(x);
+
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto derivative =
+          output_value_type{1} /
+          (output_value_type{2} * ten::details::gradient_element(y, i));
+
+      ten::details::add_gradient(
+          input_gradient, i,
+          ten::details::gradient_element(output_gradient, i) * derivative);
+    }
+  }
 };
 
-/// Square
+// Square
 template <class X, class Y>
-  requires(((::ten::is_tensor<X>::value || ::ten::is_column<X>::value ||
-             ::ten::is_row<X>::value) &&
-            ::ten::is_tensor<Y>::value) ||
-           (::ten::is_scalar_v<X> && ::ten::is_scalar_v<Y>))
+  requires(((ten::is_tensor_v<X> || ten::is_column_v<X> || ten::is_row_v<X>) &&
+            ten::is_tensor_v<Y>) ||
+           (ten::is_scalar_v<X> && ten::is_scalar_v<Y>))
 struct sqr : func {
-  static constexpr std::string name() { return std::string("sqr"); }
-
-  using value_type = X::value_type;
-  using output_value_type = Y::value_type;
+  using value_type = typename X::value_type;
+  using output_value_type = typename Y::value_type;
   using output_type = Y;
 
+  static constexpr std::string name() { return "sqr"; }
+
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
-    if constexpr (::ten::is_scalar<X>::value) {
-      if (!y) {
+    if constexpr (ten::is_scalar_v<X>) {
+      if (!y)
         y = std::make_shared<Y>();
-      }
-      y.value() = x.value() * x.value();
-    }
-    if constexpr (::ten::is_tensor_v<Y>) {
+
+      y->value() = x->value() * x->value();
+    } else {
       if (!y) {
         y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
                                 x->storage_order());
       }
-      auto xarr = *x.get();
-      auto yarr = *y.get();
-      ::ten::kernels::binary_ops<::ten::binary_operation::mul>(xarr, xarr,
-                                                               yarr);
+
+      auto xarr = *x;
+      auto yarr = *y;
+
+      ten::kernels::binary_ops<ten::binary_operation::mul>(xarr, xarr, yarr);
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad->value() = 2 * x->value();
-  }
+  // d(x*x) = 2*x
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
+    const std::size_t count = ten::details::gradient_size(x);
 
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        std::cerr << "ten::functional::sqr gradient incompatible shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = 2 * x[i];
-        }
-     }
-  }*/
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto derivative =
+          output_value_type{2} * ten::details::gradient_element(x, i);
+
+      ten::details::add_gradient(
+          input_gradient, i,
+          ten::details::gradient_element(output_gradient, i) * derivative);
+    }
+  }
 };
 
-/// absolute value
+// Absolute value
 template <class X, class Y>
-  requires(
-      ((::ten::is_tensor_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-       ::ten::is_tensor_v<Y>) ||
-      (::ten::is_scalar_v<X> && ::ten::is_scalar_v<Y>))
+  requires(((ten::is_tensor_v<X> || ten::is_column_v<X> || ten::is_row_v<X>) &&
+            ten::is_tensor_v<Y>) ||
+           (ten::is_scalar_v<X> && ten::is_scalar_v<Y>))
 struct abs : func {
-  static constexpr std::string name() { return std::string("abs"); }
-
-  using value_type = X::value_type;
-  using output_value_type = Y::value_type;
+  using value_type = typename X::value_type;
+  using output_value_type = typename Y::value_type;
   using output_type = Y;
 
+  static constexpr std::string name() { return "abs"; }
+
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
-    if constexpr (::ten::is_scalar_v<Y>) {
-      if (!y) {
+    if constexpr (ten::is_scalar_v<X>) {
+      if (!y)
         y = std::make_shared<Y>();
-      }
-      y.value() = std::abs(x.value());
-    }
-    if constexpr (::ten::is_tensor_v<Y>) {
+
+      y->value() = std::abs(x->value());
+    } else {
       if (!y) {
         y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
                                 x->storage_order());
       }
-      for (size_t i = 0; i < x->size(); i++) {
-        (*y.get())[i] = std::abs(static_cast<value_type>((*x.get())[i]));
+
+      for (std::size_t i = 0; i < x->size(); ++i) {
+        (*y)[i] = std::abs((*x)[i]);
       }
     }
   }
 
-  /*
-     template <class Gradient>
-        requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-     void gradient(X &x, Gradient &grad) {
-        if (x.value() >= 0) {
-           grad.value() = 1;
-        } else {
-           grad.value() = -1;
-        }
-     }
+  // Real-valued subgradient:
+  //   +1 if x > 0
+  //   -1 if x < 0
+  //    0 if x = 0
+  //
+  // For complex inputs, use x / |x| away from zero.
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
+    const std::size_t count = ten::details::gradient_size(x);
 
-     template <class Gradient>
-        requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-     void gradient(X &x, Gradient &grad) {
-        if (x.shape() != grad.shape()) {
-           std::cerr << "ten::functional::abs gradient incompatible shape\n";
-        } else {
-           for (size_t i = 0; i < x.size(); i++) {
-              if (x[i] >= 0) {
-                 grad[i] = 1;
-              } else {
-                 grad[i] = -1;
-              }
-           }
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto &input = ten::details::gradient_element(x, i);
+
+      output_value_type derivative{};
+
+      if constexpr (ten::is_complex<value_type>::value) {
+        const auto magnitude = std::abs(input);
+
+        if (magnitude != decltype(magnitude){}) {
+          derivative = input / magnitude;
         }
-     }*/
+      } else {
+        if (input > value_type{})
+          derivative = output_value_type{1};
+        else if (input < value_type{})
+          derivative = output_value_type{-1};
+      }
+
+      ten::details::add_gradient(
+          input_gradient, i,
+          ten::details::gradient_element(output_gradient, i) * derivative);
+    }
+  }
 };
 
-/// Power
-/// FIXME power of complex tensor
+// Power
 template <class X, class Y>
-  requires(((ten::is_tensor<X>::value || ten::is_column<X>::value ||
-             ten::is_row<X>::value) &&
-            ::ten::is_tensor<Y>::value) ||
-           (::ten::is_scalar_v<X> && ::ten::is_scalar_v<Y>))
+  requires(((ten::is_tensor_v<X> || ten::is_column_v<X> || ten::is_row_v<X>) &&
+            ten::is_tensor_v<Y>) ||
+           (ten::is_scalar_v<X> && ten::is_scalar_v<Y>))
 struct pow : func {
-  static constexpr std::string name() { return std::string("pow"); }
-  using value_type = X::value_type;
+  using value_type = typename X::value_type;
+  using output_value_type = typename Y::value_type;
+  using output_type = Y;
 
 private:
   value_type _n;
 
 public:
-  using output_value_type = Y::value_type;
-  using output_type = Y;
+  static constexpr std::string name() { return "pow"; }
 
   explicit pow(value_type n) : _n(n) {}
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) const {
-    using value_type = typename Y::value_type;
-    if constexpr (::ten::is_scalar_v<Y>) {
-      if (!y) {
+    if constexpr (ten::is_scalar_v<X>) {
+      if (!y)
         y = std::make_shared<Y>();
-      }
-      y.value() = std::pow(x.value(), _n);
-    }
-    if constexpr (::ten::is_tensor_v<Y>) {
+
+      y->value() = std::pow(x->value(), _n);
+    } else {
       if (!y) {
         y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
                                 x->storage_order());
       }
-      for (std::size_t i = 0; i < x->size(); i++) {
-        (*y.get())[i] = std::pow((*x.get())[i], _n);
+
+      for (std::size_t i = 0; i < x->size(); ++i) {
+        (*y)[i] = std::pow((*x)[i], _n);
       }
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() =
-         static_cast<output_value_type>(_n) * std::pow(x.value(), _n - 1);
-  }
+  // d(x^n) = n*x^(n-1)
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
+    const std::size_t count = ten::details::gradient_size(x);
 
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        std::cerr << "ten::functional::pow gradient incompatible shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] =
-               static_cast<output_value_type>(_n) * std::pow(x[i], _n - 1);
-        }
-     }
-  }*/
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto &input = ten::details::gradient_element(x, i);
+
+      const auto derivative = static_cast<output_value_type>(_n) *
+                              std::pow(input, _n - value_type{1});
+
+      ten::details::add_gradient(
+          input_gradient, i,
+          ten::details::gradient_element(output_gradient, i) * derivative);
+    }
+  }
 };
 
 /// Minimum
@@ -426,6 +503,24 @@ struct min : func {
     }
     y->value() = res;
   }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if (x.size() == 0)
+      return;
+
+    std::size_t index = 0;
+    for (std::size_t i = 1; i < x.size(); ++i) {
+      if (x[i] < x[index]) {
+        index = i;
+      }
+    }
+
+    input_gradient[index] += output_gradient.value();
+  }
 };
 
 /// Maximum
@@ -448,6 +543,24 @@ struct max : func {
       res = std::max(static_cast<type>((*x.get())[i]), res);
     }
     y->value() = res;
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if (x.size() == 0)
+      return;
+
+    std::size_t index = 0;
+    for (std::size_t i = 1; i < x.size(); ++i) {
+      if (x[i] > x[index]) {
+        index = i;
+      }
+    }
+
+    input_gradient[index] += output_gradient.value();
   }
 };
 
@@ -473,15 +586,20 @@ struct mean : func {
     y->value() = res / x->size();
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     using T = X::value_type;
-     for (size_t i = 0; i < x.size(); i++) {
-        grad[i] = T(1) / T(x.size());
-     }
-  }*/
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    using value_type = typename Input::value_type;
+    const value_type contribution =
+        static_cast<value_type>(output_gradient.value()) /
+        static_cast<value_type>(x.size());
+
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      input_gradient[i] += contribution;
+    }
+  }
 };
 
 namespace details {
@@ -619,18 +737,15 @@ struct sum : func {
     y->value() = res;
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        std::cerr << "ten::fucntional::sum gradient incompatible shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = 1;
-        }
-     }
-  }*/
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      input_gradient[i] += output_gradient.value();
+    }
+  }
 };
 
 /// Cumulative sum
@@ -656,6 +771,21 @@ struct cum_sum : func {
       yarr[i] = static_cast<type>(xarr[i]) + yarr[i - 1];
     }
   }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    using value_type = typename Input::value_type;
+
+    value_type accumulated{};
+
+    for (std::size_t i = x.size(); i > 0; --i) {
+      accumulated += output_gradient[i - 1];
+      input_gradient[i - 1] += accumulated;
+    }
+  }
 };
 
 /// Prod
@@ -678,6 +808,31 @@ struct prod : func {
       res *= static_cast<type>((*x.get())[i]);
     }
     y->value() = res;
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    using value_type = typename Input::value_type;
+
+    const std::size_t n = x.size();
+    tensor<value_type> prefix(n + 1);
+    prefix.fill(value_type{1});
+    tensor<value_type> suffix(n + 1);
+    suffix.fill(value_type{1});
+
+    for (std::size_t i = 0; i < n; ++i) {
+      prefix[i + 1] = prefix[i] * x[i];
+    }
+    for (std::size_t i = n; i > 0; --i) {
+      suffix[i - 1] = x[i - 1] * suffix[i];
+    }
+    const auto seed = output_gradient.value();
+    for (std::size_t i = 0; i < n; ++i) {
+      input_gradient[i] += seed * prefix[i] * suffix[i + 1];
+    }
   }
 };
 
@@ -714,6 +869,34 @@ public:
       y->value() = ::std::sqrt(y->value() / (x->size() - 1));
     }
   }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &y,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    using value_type = typename Input::value_type;
+
+    const std::size_t n = x.size();
+    if (n == 0 || (!_biased && n <= 1)) {
+      return;
+    }
+    const value_type standard_deviation = y.value();
+    if (standard_deviation == value_type{}) {
+      return;
+    }
+    value_type mean{};
+    for (std::size_t i = 0; i < n; ++i) {
+      mean += x[i];
+    }
+    mean /= static_cast<value_type>(n);
+    const auto divisor = static_cast<value_type>(_biased ? n : n - 1);
+    const auto seed = output_gradient.value();
+    for (std::size_t i = 0; i < n; ++i) {
+      input_gradient[i] +=
+          seed * (x[i] - mean) / (divisor * standard_deviation);
+    }
+  }
 };
 
 /// Variance
@@ -747,6 +930,28 @@ public:
       y->value() = y->value() / x->size();
     } else {
       y->value() = y->value() / (x->size() - 1);
+    }
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    using value_type = typename Input::value_type;
+    const std::size_t n = x.size();
+    if (n == 0 || (!_biased && n <= 1)) {
+      return;
+    }
+    value_type mean{};
+    for (std::size_t i = 0; i < n; ++i) {
+      mean += x[i];
+    }
+    mean /= static_cast<value_type>(n);
+    const auto divisor = static_cast<value_type>(_biased ? n : n - 1);
+    const auto seed = output_gradient.value();
+    for (std::size_t i = 0; i < n; ++i) {
+      input_gradient[i] += seed * value_type{2} * (x[i] - mean) / divisor;
     }
   }
 };
@@ -837,24 +1042,19 @@ struct sin : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = ::std::cos(x.value());
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      input_gradient.value() += std::cos(x.value()) * output_gradient.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += std::cos(x[i]) * output_gradient[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::sin gradient different shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = ::std::cos(x[i]);
-        }
-     }
-  }*/
 };
 
 /// asin
@@ -877,6 +1077,17 @@ struct asin : func {
       (*y.get())[i] = ::std::asin(static_cast<type>((*x.get())[i]));
     }
   }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      const auto derivative = 1 / std::sqrt(1 - x[i] * x[i]);
+      input_gradient[i] += derivative * output_gradient[i];
+    }
+  }
 };
 
 /// Sinh
@@ -885,7 +1096,7 @@ template <class X, class Y>
             ::ten::is_row<X>::value) &&
            ::ten::is_tensor<Y>::value)
 struct sinh : func {
-  static constexpr ::std::string name() { return ::std::string("asin"); }
+  static constexpr ::std::string name() { return ::std::string("sinh"); }
 
   using output_type = Y;
 
@@ -897,6 +1108,16 @@ struct sinh : func {
     using type = typename Y::value_type;
     for (size_t i = 0; i < x->size(); i++) {
       (*y.get())[i] = ::std::sinh(static_cast<type>((*x.get())[i]));
+    }
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      input_gradient[i] += std::cosh(x[i]) * output_gradient[i];
     }
   }
 };
@@ -933,32 +1154,19 @@ struct cos : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = -::std::sin(x.value());
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      input_gradient.value() -= std::sin(x.value()) * output_gradient.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] -= std::sin(x[i]) * output_gradient[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X>)
-  void gradient(::std::shared_ptr<X> &x, ::std::shared_ptr<Gradient> &y) {
-     for (size_t i = 0; i < y.size(); i++) {
-        y[i] = -::std::sin(x.value());
-     }
-  }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::cos gradient different sizes\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = -::std::sin(x[i]);
-        }
-     }
-  }*/
 };
 
 /// acos
@@ -981,6 +1189,17 @@ struct acos : func {
       (*y.get())[i] = ::std::acos(static_cast<type>((*x.get())[i]));
     }
   }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      const auto derivative = -1 / std::sqrt(1 - x[i] * x[i]);
+      input_gradient[i] += derivative * output_gradient[i];
+    }
+  }
 };
 
 /// cosh
@@ -1001,6 +1220,16 @@ struct cosh : func {
     using type = typename Y::value_type;
     for (size_t i = 0; i < x->size(); i++) {
       (*y.get())[i] = ::std::cosh(static_cast<type>((*x.get())[i]));
+    }
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    for (std::size_t i = 0; i < x.size(); ++i) {
+      input_gradient[i] += std::sinh(x[i]) * output_gradient[i];
     }
   }
 };
@@ -1037,26 +1266,21 @@ struct tan : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     value_type z = ::std::tan(x.value());
-     grad.value() = 1 + z * z;
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      const auto t = std::tan(x.value());
+      input_gradient.value() += (1 + t * t) * output_gradient.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        const auto t = std::tan(x[i]);
+        input_gradient[i] += (1 + t * t) * output_gradient[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::tan gradient different shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           value_type t = ::std::tan(x[i]);
-           grad[i] = 1 + t * t;
-        }
-     }
-  }*/
 };
 
 template <class X, class Y>
@@ -1090,24 +1314,21 @@ struct atan : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = 1 / (1 + x.value() * x.value());
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      const auto derivative = 1 / (1 + x.value() * x.value());
+      input_gradient.value() += derivative * output_gradient.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        const auto derivative = 1 / (1 + x[i] * x[i]);
+        input_gradient[i] += derivative * output_gradient[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::atan gradient different shapes.\n";
-     } else {
-        for (size_t i = 0; i < x->size(); i++) {
-           grad[i] = 1 / (1 + x[i] * x[i]);
-        }
-     }
-  }*/
 };
 
 template <class X, class Y>
@@ -1128,7 +1349,7 @@ struct tanh : func {
       if (!y) {
         y = ::std::make_shared<Y>();
       }
-      y.value() = ::std::tanh(x.value());
+      y->value() = ::std::tanh(x->value());
     }
     if constexpr (::ten::is_tensor_v<Y>) {
       if (!y) {
@@ -1137,6 +1358,22 @@ struct tanh : func {
       }
       for (size_t i = 0; i < x->size(); i++) {
         (*y.get())[i] = ::std::tanh(static_cast<type>((*x.get())[i]));
+      }
+    }
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      const auto t = std::tanh(x.value());
+      input_gradient.value() += (1 - t * t) * output_gradient.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        const auto t = std::tanh(x[i]);
+        input_gradient[i] += (1 - t * t) * output_gradient[i];
       }
     }
   }
@@ -1173,24 +1410,19 @@ struct exp : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = ::std::exp(x.value());
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &y,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      input_gradient.value() += output_gradient.value() * y.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += output_gradient[i] * y[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::exp gradient different shapes.\n";
-     } else {
-        for (size_t i = 0; i < x.size(); i++) {
-           grad[i] = ::std::exp(x[i]);
-        }
-     }
-  }*/
 };
 
 /// Natural logarithm
@@ -1224,24 +1456,19 @@ struct log : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = value_type(1) / x.value();
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    if constexpr (ten::is_scalar_v<Input>) {
+      input_gradient.value() += output_gradient.value() / x.value();
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += output_gradient[i] / x[i];
+      }
+    }
   }
-
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::log gradient different sizes.\n";
-     } else {
-        for (size_t i = 0; i < x->size(); i++) {
-           grad[i] = value_type(1) / x[i];
-        }
-     }
-  }*/
 };
 
 /// Logarithm
@@ -1274,24 +1501,22 @@ struct log10 : func {
     }
   }
 
-  /*
-  template <class Gradient>
-     requires(::ten::is_scalar_v<X> && ::ten::is_scalar_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     grad.value() = value_type(1) / (x.value() * ::std::log(value_type(10)));
-  }
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    constexpr auto ln10 =
+        static_cast<typename Input::value_type>(2.302585092994045684);
 
-  template <class Gradient>
-     requires(::ten::is_tensor_v<X> && ::ten::is_tensor_v<Gradient>)
-  void gradient(X &x, Gradient &grad) {
-     if (x.shape() != grad.shape()) {
-        ::std::cerr << "ten::functional::log10 gradient different shapes.\n";
-     } else {
-        for (size_t i = 0; i < x->size(); i++) {
-           grad[i] = value_type(1) / (x[i] * ::std::log(value_type(10)));
-        }
-     }
-  }*/
+    if constexpr (ten::is_scalar_v<Input>) {
+      input_gradient.value() += output_gradient.value() / (x.value() * ln10);
+    } else {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += output_gradient[i] / (x[i] * ln10);
+      }
+    }
+  }
 };
 
 /// Floor
@@ -1386,67 +1611,37 @@ template <ten::binary_operation Kind> struct binary_func {
       }
     }
 
-    /*
-    // Compute dz(x,y)/dx in grad
-    template <class Gradient>
-       requires(::ten::is_tensor_v<Gradient>)
-    //void gradient_left(const X & x, const Y &y, Gradient &grad) {
-       if (y.shape() != grad.shape()) {
-          ::std::cerr << "ten::functional::binary_func<" << name()
-                    << "> gradient ";
-          ::std::cerr << "different shapes.\n";
-       } else {
-          if constexpr ((Kind == ::ten::binary_operation::add) ||
-                        (Kind == ::ten::binary_operation::sub)) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = 1;
-             }
-          }
-          if (Kind == ::ten::binary_operation::mul) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = y[i];
-             }
-          }
-          if (Kind == ::ten::binary_operation::div) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = 1 / y[i];
-             }
-          }
-       }
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_left(const Left &left, const Right &right, const Output &,
+                   const OutputGradient &output_gradient,
+                   InputGradient &left_gradient) const {
+      for (std::size_t i = 0; i < left.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add ||
+                      Kind == ten::binary_operation::sub) {
+          left_gradient[i] += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          left_gradient[i] += output_gradient[i] / right[i];
+        }
+      }
     }
 
-    // Compute dz(x,y)/dy in grad
-    template <class Gradient>
-       requires(::ten::is_tensor_v<Gradient>)
-    void gradient_right(const X &x, const Y &y, Gradient &grad) {
-       if ((x.shape() != grad.shape()) || (y.shape() != grad.shape())) {
-          ::std::cerr << "ten::functional::binary_func<" << name()
-                    << "> gradient ";
-          ::std::cerr << "different shapes.\n";
-       } else {
-          if constexpr (Kind == ::ten::binary_operation::add) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = 1;
-             }
-          }
-          if constexpr (Kind == ::ten::binary_operation::sub) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = -1;
-             }
-          }
-          if (Kind == ::ten::binary_operation::mul) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = x[i];
-             }
-          }
-          if (Kind == ::ten::binary_operation::div) {
-             for (size_t i = 0; i < grad.size(); i++) {
-                grad[i] = -x[i] / (y[i] * y[i]);
-             }
-          }
-       }
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_right(const Left &left, const Right &right, const Output &,
+                    const OutputGradient &output_gradient,
+                    InputGradient &right_gradient) const {
+      for (std::size_t i = 0; i < right.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add) {
+          right_gradient[i] += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::sub) {
+          right_gradient[i] -= output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          right_gradient[i] -=
+              output_gradient[i] * left[i] / (right[i] * right[i]);
+        }
+      }
     }
-    */
   };
 };
 
@@ -1629,127 +1824,171 @@ struct mul<X, Y, Z> : ::ten::functional::func {
     }
   }
 
-  /*
-   template <class Gradient>
-      requires(::ten::is_tensor_v<Gradient>)
-   void gradient_left(const X &x, const Y &y, Gradient &grad) {
-      if ((x.shape() != grad.shape()) || (y.shape() != grad.shape())) {
-         ::std::cerr << "ten::functional::mul gradient - different shapes.\n";
-      } else {
-         for (size_t i = 0; i < grad.size(); i++) {
-            grad[i] = y[i];
-         }
-      }
-   }
+  template <class OutputGradient, class InputGradient>
+  void grad_left(const X &x, const Y &y, const Z &,
+                 const OutputGradient &output_gradient,
+                 InputGradient &input_gradient) const {
+    using value_type = typename X::value_type;
 
-   template <class Gradient>
-      requires(::ten::is_tensor_v<Gradient>)
-   void gradient_right(const X &x, const Y &y, Gradient &grad) {
-      if ((x.shape() != grad.shape()) || (y.shape() != grad.shape())) {
-         ::std::cerr << "ten::functional::mul gradient - different shapes.\n";
-      } else {
-         for (size_t i = 0; i < grad.size(); i++) {
-            grad[i] = x[i];
-         }
-      }
-   }
-  */
+    const std::size_t xrank = x.rank();
+    const std::size_t yrank = y.rank();
 
-  /*
- // Static shapes gradient
- template <class Gradient>
-    requires(::ten::is_matrix_v<X> && ::ten::is_matrix_v<Y> &&
-             ::ten::is_matrix_v<Gradient>)
- void gradient_left(const X &x, const Y &y, Gradient &grad) {
-    if (x.shape().dim(1) != y.shape().dim(0)) {
-       ::std::cerr << "ten::functional::mul gradient - incompatible shapes.\n";
-    } else if ((x.shape().dim(0) != grad.shape().dim(0)) ||
-               (x.shape().dim(1) != grad.shape().dim(1))) {
-       ::std::cerr
-           << "ten::functional::mul gradient - incompatible output shape.\n";
-    } else {
-       if constexpr (Gradient::shape_type::is_dynamic()) {
-          auto rows = grad.shape().dim(0);
-          auto cols = grad.shape().dim(1);
-          for (size_t i = 0; i < cols; i++) {
-             grad(0, i) = 0;
-             for (size_t j = 0; j < y.shape().dim(1); j++) {
-                grad(0, i) += y(i, j);
-             }
-          }
-          for (size_t j = 0; j < cols; j++) {
-             for (size_t i = 1; i < rows; i++) {
-                grad(i, j) = grad(0, j);
-             }
-          }
-       }
+    // Vector * vector: elementwise multiplication.
+    if (xrank == 1 && yrank == 1) {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += output_gradient[i] * y[i];
+      }
+      return;
     }
- }
 
- template <class Gradient>
-    requires(::ten::is_matrix_v<X> && ::ten::is_matrix_v<Y> &&
-             ::ten::is_matrix_v<Gradient>)
- void gradient_right(const X &x, const Y &y, Gradient &grad) {
-    if (x.shape().dim(1) != y.shape().dim(0)) {
-       ::std::cerr << "ten::functional::mul gradient incompatible shapes.\n";
-    } else if ((y.shape().dim(0) != grad.shape().dim(0)) ||
-               (y.shape().dim(1) != grad.shape().dim(1))) {
-       ::std::cerr
-           << "ten::functional::mul gradient incompatible output shape.\n";
-    } else {
-       if constexpr (Gradient::shape_type::is_dynamic()) {
-          auto rows = grad.shape().dim(0);
-          auto cols = grad.shape().dim(1);
-          size_t j = 0;
-          for (size_t i = 0; i < rows; i++) {
-             grad(i, 0) = 0;
-             for (size_t k = 0; k < x.shape().dim(0); k++) {
-                grad(i, 0) += x(k, j);
-             }
-             j++;
-          }
-          for (size_t j = 1; j < cols; j++) {
-             for (size_t i = 0; i < rows; i++) {
-                grad(i, j) = grad(i, 0);
-             }
-          }
-       }
+    // Matrix * vector: dA = dy * x^T.
+    if (xrank == 2 && yrank == 1) {
+      const std::size_t m = x.dim(0);
+      const std::size_t n = x.dim(1);
+
+      const bool transposed = x.is_transposed();
+
+      if (transposed) {
+        // Physical gradient = x * dy^T.
+        ten::kernels::blas::ger(
+            static_cast<int>(n), static_cast<int>(m), value_type{1}, y.data(),
+            1, output_gradient.data(), 1, input_gradient.data(),
+            static_cast<int>(input_gradient.dim(0)));
+      } else {
+        // Physical gradient = dy * x^T.
+        ten::kernels::blas::ger(static_cast<int>(m), static_cast<int>(n),
+                                value_type{1}, output_gradient.data(), 1,
+                                y.data(), 1, input_gradient.data(),
+                                static_cast<int>(input_gradient.dim(0)));
+      }
+      return;
     }
- }
-*/
 
-  /*
-   template <class Gradient>
-      requires(::ten::is_matrix_v<Gradient>)
-   void gradient_left(const X & x, const Y &y, Gradient &grad) {
-      if constexpr (Gradient::shape_type::is_dynamic()) {
-         auto rows = grad.shape().dim(0);
-         auto cols = grad.shape().dim(1);
-         for (size_t i = 0; i < cols; i++) {
-            grad(0, i) = y[i];
-         }
-         for (size_t j = 0; j < cols; j++) {
-            for (size_t i = 1; i < rows; i++) {
-               grad(i, j) = grad(0, j);
-            }
-         }
-      }
-   }
+    // Matrix * matrix: dA = dC * B^T.
+    if (xrank == 2 && yrank == 2) {
+      const bool tx = x.is_transposed();
+      const bool ty = y.is_transposed();
+      const bool tg = output_gradient.is_transposed();
 
-   template <class Gradient>
-      requires(::ten::is_vector_v<Gradient>)
-   void gradient_right(const X &x, const Y & y, Gradient &grad) {
-      if constexpr (Gradient::shape_type::is_dynamic()) {
-         size_t j = 0;
-         for (size_t i = 0; i < grad.size(); i++) {
-            grad[i] = 0;
-            for (size_t k = 0; k < x.shape().dim(0); k++) {
-               grad[i] += x(k, j);
-            }
-            j++;
-         }
+      using transop = ten::kernels::blas::transop;
+
+      const transop trans_g = tg ? transop::trans : transop::no;
+
+      const transop trans_y = ty ? transop::no : transop::trans;
+
+      const std::size_t m = tx ? x.dim(1) : x.dim(0);
+      const std::size_t k = tx ? x.dim(0) : x.dim(1);
+      const std::size_t n = ty ? y.dim(0) : y.dim(1);
+
+      if (!tx) {
+        // Physical dA = dC * B^T.
+        ten::kernels::blas::gemm(
+            trans_g, trans_y, static_cast<int>(m), static_cast<int>(k),
+            static_cast<int>(n), value_type{1}, output_gradient.data(),
+            static_cast<int>(output_gradient.dim(0)), y.data(),
+            static_cast<int>(y.dim(0)), value_type{1}, input_gradient.data(),
+            static_cast<int>(input_gradient.dim(0)));
+      } else {
+        // Physical dA = B * dC^T.
+        const transop trans_b = ty ? transop::trans : transop::no;
+
+        const transop trans_gt = tg ? transop::no : transop::trans;
+
+        ten::kernels::blas::gemm(
+            trans_b, trans_gt, static_cast<int>(k), static_cast<int>(m),
+            static_cast<int>(n), value_type{1}, y.data(),
+            static_cast<int>(y.dim(0)), output_gradient.data(),
+            static_cast<int>(output_gradient.dim(0)), value_type{1},
+            input_gradient.data(), static_cast<int>(input_gradient.dim(0)));
       }
-   }*/
+      return;
+    }
+
+    // Other same-rank tensor multiplication: elementwise.
+    if (xrank == yrank && x.size() == y.size()) {
+      for (std::size_t i = 0; i < x.size(); ++i) {
+        input_gradient[i] += output_gradient[i] * y[i];
+      }
+    }
+  }
+
+  template <class OutputGradient, class InputGradient>
+  void grad_right(const X &x, const Y &y, const Z &,
+                  const OutputGradient &output_gradient,
+                  InputGradient &input_gradient) const {
+    using value_type = typename X::value_type;
+
+    const std::size_t xrank = x.rank();
+    const std::size_t yrank = y.rank();
+
+    // Vector * vector: elementwise multiplication.
+    if (xrank == 1 && yrank == 1) {
+      for (std::size_t i = 0; i < y.size(); ++i) {
+        input_gradient[i] += output_gradient[i] * x[i];
+      }
+      return;
+    }
+
+    // Matrix * vector: dx = A^T * dy.
+    if (xrank == 2 && yrank == 1) {
+      using transop = ten::kernels::blas::transop;
+
+      const transop trans_a = x.is_transposed() ? transop::trans : transop::no;
+
+      ten::kernels::blas::gemv(
+          trans_a, static_cast<int>(x.dim(0)), static_cast<int>(x.dim(1)),
+          value_type{1}, x.data(), static_cast<int>(x.dim(0)),
+          output_gradient.data(), 1, value_type{1}, input_gradient.data(), 1);
+      return;
+    }
+
+    // Matrix * matrix: dB = A^T * dC.
+    if (xrank == 2 && yrank == 2) {
+      using transop = ten::kernels::blas::transop;
+
+      const bool tx = x.is_transposed();
+      const bool ty = y.is_transposed();
+      const bool tg = output_gradient.is_transposed();
+
+      const std::size_t m = tx ? x.dim(1) : x.dim(0);
+      const std::size_t k = tx ? x.dim(0) : x.dim(1);
+      const std::size_t n = ty ? y.dim(0) : y.dim(1);
+
+      if (!ty) {
+        // Physical dB = A^T * dC.
+        const transop trans_a = tx ? transop::no : transop::trans;
+
+        const transop trans_g = tg ? transop::trans : transop::no;
+
+        ten::kernels::blas::gemm(
+            trans_a, trans_g, static_cast<int>(k), static_cast<int>(n),
+            static_cast<int>(m), value_type{1}, x.data(),
+            static_cast<int>(x.dim(0)), output_gradient.data(),
+            static_cast<int>(output_gradient.dim(0)), value_type{1},
+            input_gradient.data(), static_cast<int>(input_gradient.dim(0)));
+      } else {
+        // Physical dB = dC^T * A.
+        const transop trans_gt = tg ? transop::no : transop::trans;
+
+        const transop trans_a = tx ? transop::trans : transop::no;
+
+        ten::kernels::blas::gemm(
+            trans_gt, trans_a, static_cast<int>(n), static_cast<int>(k),
+            static_cast<int>(m), value_type{1}, output_gradient.data(),
+            static_cast<int>(output_gradient.dim(0)), x.data(),
+            static_cast<int>(x.dim(0)), value_type{1}, input_gradient.data(),
+            static_cast<int>(input_gradient.dim(0)));
+      }
+      return;
+    }
+
+    // Other same-rank tensor multiplication: elementwise.
+    if (xrank == yrank && x.size() == y.size()) {
+      for (std::size_t i = 0; i < y.size(); ++i) {
+        input_gradient[i] += output_gradient[i] * x[i];
+      }
+    }
+  }
 };
 
 // Multiply by a scalar
