@@ -1360,12 +1360,6 @@ public:
     return (*_grad)[index];
   }
 
-  /// Indicates whether gradients are enabled.
-  [[nodiscard]]
-  bool requires_grad() const noexcept {
-    return _requires_grad;
-  }
-
   /// Return whether it has gradient information
   [[nodiscard]] inline bool requires_grad() const { return _requires_grad; }
 
