@@ -765,9 +765,9 @@ class tensor final : public ::ten::expr, public ::ten::tensor_base {
 public:
   using value_type = T;
 
-  using iterator               = T*;
-  using const_iterator         = const T*;
-  using reverse_iterator       = std::reverse_iterator<iterator>;
+  using iterator = T *;
+  using const_iterator = const T *;
+  using reverse_iterator = std::reverse_iterator<iterator>;
   using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
   /// \typedef node_type
@@ -1150,9 +1150,7 @@ public:
   }
 
   /// Returns whether the tensor is empty
-  [[nodiscard]] constexpr bool empty() const noexcept {
-    return _size == 0;
-  }
+  [[nodiscard]] constexpr bool empty() const noexcept { return _size == 0; }
 
   /// Returns the storage order
   [[nodiscard]] inline storage_order storage_order() const { return _order; }
@@ -1308,34 +1306,6 @@ public:
     return ::ten::row<T>(index, _shape, _node);
   }
 
-  // Returns the shared ptr to the gradient node
-  [[nodiscard]] std::shared_ptr<node_type> grad_node() const { return _grad; }
-
-  // Return the gradient tensor
-  [[nodiscard]] tensor<T> grad() const {
-    return tensor(_grad, _shape, _format, false, _order);
-  }
-
-  /// TODO Get the gradient data
-  // [[nodiscard]] const T *grad_data() const { return _grad.get()->data(); }
-
-  /// TODO Get the gradient data
-  // [[nodiscard]] T *grad_data() { return _grad.get()->data(); }
-
-  /// TODO MAYBE Returns the gradient storage
-  ///[[nodiscard]] Storage &grad_storage() const { return
-  ///_grad.get()->storage(); }
-
-  /// Get the gradient at index
-  [[nodiscard]] inline const T &grad_value(size_type index) const noexcept {
-    return (*_grad.get())[index];
-  }
-
-  /// Get the gradient at index
-  [[nodiscard]] inline T &grad_value(size_type index) noexcept {
-    return (*_grad.get())[index];
-  }
-
   /// TODO Get the gradient at index...
   /*
  [[nodiscard]] inline const typename base_type::value_type &
@@ -1352,50 +1322,100 @@ public:
    return grad_linear(index...);
  }*/
 
+  /// Returns the shared gradient node.
+  [[nodiscard]]
+  std::shared_ptr<node_type> grad_node() const noexcept {
+    return _grad;
+  }
+
+  /// Returns a tensor view of the gradient.
+  [[nodiscard]]
+  tensor<T> grad() const {
+    return tensor(_grad, _shape, _format, false, _order);
+  }
+
+  /// Returns a pointer to gradient data.
+  [[nodiscard]]
+  const T *grad_data() const noexcept {
+    return _grad ? _grad->data() : nullptr;
+  }
+
+  /// Returns a pointer to mutable gradient data.
+  [[nodiscard]]
+  T *grad_data() noexcept {
+    return _grad ? _grad->data() : nullptr;
+  }
+
+  /// Returns gradient at a linear index.
+  [[nodiscard]]
+  const T &grad_value(size_type index) const noexcept {
+    assert(_grad && index < _size);
+    return (*_grad)[index];
+  }
+
+  /// Returns mutable gradient at a linear index.
+  [[nodiscard]]
+  T &grad_value(size_type index) noexcept {
+    assert(_grad && index < _size);
+    return (*_grad)[index];
+  }
+
+  /// Indicates whether gradients are enabled.
+  [[nodiscard]]
+  bool requires_grad() const noexcept {
+    return _requires_grad;
+  }
+
   /// Return whether it has gradient information
   [[nodiscard]] inline bool requires_grad() const { return _requires_grad; }
 
-  // TODO Allocate the gradient tensor
-  /*
- void allocate_gradient() {
-   if (!_grad) {
-     if constexpr (Shape::is_static()) {
-       auto grad_storage = std::make_unique<storage_type>();
-       _grad = std::make_shared<node_type>(std::move(grad_storage));
-     } else {
-       auto grad_storage = std::make_unique<storage_type>(_shape.value());
-       _grad = std::make_shared<node_type>(std::move(grad_storage));
-     }
-   }
-   _requires_grad = true;
- }*/
+  /// Allocate gradient storage.
+  void allocate_gradient() {
+    if (_grad) {
+      _requires_grad = true;
+      return;
+    }
 
-  // TODO Zero the gradient
-  /*
- void zero_grad() {
-   if (!_grad) {
-     for (size_t i = 0; i < size(); i++) {
-       (*_grad.get())[i] = 0;
-     }
-   }
- }*/
+    auto grad_storage = std::make_unique<storage_type>(_size);
+    _grad = std::make_shared<node_type>(std::move(grad_storage));
+
+    // Explicitly initialize all gradient elements to zero.
+    for (size_type i = 0; i < _size; ++i) {
+      (*_grad)[i] = T{};
+    }
+
+    _requires_grad = true;
+  }
+
+  /// Reset gradient storage to zero.
+  void zero_grad() noexcept {
+    if (!_grad) {
+      return;
+    }
+
+    for (size_type i = 0; i < _size; ++i) {
+      (*_grad)[i] = T{};
+    }
+  }
+
+  /// Accumulate a gradient at a linear index.
+  void accumulate_grad(size_type index, const T &value) {
+    if (!_grad) {
+      allocate_gradient();
+    }
+    (*_grad)[index] += value;
+  }
 
   // Iterators
 
   /// Returns an iterator to the first element
-  [[nodiscard]] iterator begin() noexcept {
-    return data();
-  }
+  [[nodiscard]] iterator begin() noexcept { return data(); }
 
   /// Returns a const iterator to the first element
-  [[nodiscard]] const_iterator begin() const noexcept {
-    return data();
-  }
+  [[nodiscard]] const_iterator begin() const noexcept { return data(); }
 
   /// Returns a const iterator to the first element
-  [[nodiscard]] const_iterator cbegin() const noexcept {
-    return data();
-  }
+  [[nodiscard]] const_iterator cbegin() const noexcept { return data(); }
 
   /// Returns an iterator past the last element
   [[nodiscard]] iterator end() noexcept {
