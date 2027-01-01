@@ -111,14 +111,14 @@ struct date {
   [[nodiscard]] constexpr bool valid_year() const noexcept {
     using chrono_year = std::chrono::year;
 
-    return year >= static_cast<long>(chrono_year::min()) &&
-           year <= static_cast<long>(chrono_year::max());
+    return this->year >= static_cast<int>(chrono_year::min()) &&
+           this->year <= static_cast<int>(chrono_year::max());
   }
 
   /// Returns whether the date represents a valid calendar day.
   [[nodiscard]] constexpr bool valid() const noexcept {
-    return valid_year() && valid_month(month) && day >= 1 &&
-           day <= days_in_month(year, month);
+    return valid_year() && valid_month(month) && this->day >= 1 &&
+           this->day <= ten::days_in_month(this->year, this->month);
   }
 
   /// Returns the number of days in this date's month.
