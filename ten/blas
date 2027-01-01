@@ -1,0 +1,6 @@
+#ifndef TEN_BLAS
+#define TEN_BLAS
+
+#include <ten/blas.hxx>
+
+#endif
