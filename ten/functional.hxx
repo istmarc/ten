@@ -1826,7 +1826,8 @@ template <::ten::binary_operation Kind> struct scalar_left_binary_func {
     void call(::std::shared_ptr<X> &x, ::std::shared_ptr<Y> &y,
               ::std::shared_ptr<Z> &z) {
       if (!z) {
-        z = ::std::make_shared<Z>(y->shape(), y->format(), y->requires_grad(),
+        z = ::std::make_shared<Z>(y->shape(), y->format(),
+                                  x->requires_grad() || y->requires_grad(),
                                   y->storage_order());
       }
       Z xarr(y->shape(), ten::storage_format::dense, false, y->storage_order());
@@ -1904,7 +1905,8 @@ template <::ten::binary_operation Kind> struct scalar_right_binary_func {
     void call(::std::shared_ptr<X> &x, ::std::shared_ptr<Y> &y,
               ::std::shared_ptr<Z> &z) {
       if (!z) {
-        z = ::std::make_shared<Z>(x->shape(), x->format(), x->requires_grad(),
+        z = ::std::make_shared<Z>(x->shape(), x->format(),
+                                  x->requires_grad() || y->requires_grad(),
                                   x->storage_order());
       }
       Z yarr(x->shape(), ten::storage_format::dense, false, x->storage_order());
