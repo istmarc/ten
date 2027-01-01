@@ -1,195 +1,216 @@
 #ifndef TEN_BLAS_HXX
 #define TEN_BLAS_HXX
 
-#include <ten/types.hxx>
-#include <ten/tensor.hxx>
+#include <type_traits>
+#include <utility>
+
 #include <ten/kernels/blas_api.hxx>
+#include <ten/tensor.hxx>
+#include <ten/types.hxx>
 
-namespace ten{
-// Blas level 1 functions
+namespace ten {
 
-/// asum
-/// Sum of the absolute values of the elements of a vector
-template <Expr X> static auto asum(X &&x) -> decltype(auto) {
+// BLAS Level 1
+
+/// Sum of the absolute values of the elements of a vector.
+template <Expr X> [[nodiscard]] auto asum(X &&x) {
   using expr_type = std::remove_cvref_t<X>;
+
   if constexpr (::ten::is_tensor_v<expr_type> ||
                 ::ten::is_column_v<expr_type> || ::ten::is_row_v<expr_type>) {
     return ::ten::kernels::asum(std::forward<X>(x));
   } else {
-    auto value = x.eval();
-    using tensor_type = decltype(value);
-    return ::ten::kernels::asum(std::forward<tensor_type>(value));
+    auto evaluated = x.eval();
+    return ::ten::kernels::asum(evaluated);
   }
 }
 
-/// axpy
-/// y <- a*x + y
+/// y <- alpha * x + y
 template <typename T, Expr X, class Y>
-  requires(::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>)
-static void axpy(const T a, X &&x, Y &y) {
-  using x_expr_type = std::remove_cvref_t<X>;
+  requires(::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+           ::ten::is_row_v<std::remove_cvref_t<Y>>)
+void axpy(const T alpha, X &&x, Y &y) {
+  using x_type = std::remove_cvref_t<X>;
 
-  if constexpr (::ten::is_vector_v<x_expr_type> ||
-                ::ten::is_column_v<x_expr_type> ||
-                ::ten::is_row_v<x_expr_type>) {
-    ::ten::kernels::axpy(a, std::forward<X>(x), y);
-  }
-  if constexpr (!::ten::is_vector_v<x_expr_type> &&
-                !::ten::is_column_v<x_expr_type> &&
-                !::ten::is_row_v<x_expr_type>) {
-    auto xtensor = x.eval();
-    using tensor_type = decltype(xtensor);
-    ::ten::kernels::axpy(a, std::forward<tensor_type>(xtensor), y);
+  if constexpr (::ten::is_vector_v<x_type> || ::ten::is_column_v<x_type> ||
+                ::ten::is_row_v<x_type>) {
+    ::ten::kernels::axpy(alpha, std::forward<X>(x), y);
+  } else {
+    auto evaluated = x.eval();
+    ::ten::kernels::axpy(alpha, evaluated, y);
   }
 }
 
-/// copy
-/// Copy a vector to another vector
+/// Copy a vector into another vector.
 template <class X, class Y>
-  requires(
-      (::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-      (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static void copy(const X &x, Y &y) {
+  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+void copy(const X &x, Y &y) {
   ::ten::kernels::copy(x, y);
 }
 
-/// dot
-/// Dot product of two vectors
+/// Dot product of two vectors.
 template <class X, class Y>
-  requires(
-      (::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-      (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static auto dot(const X &x, const Y &y) -> decltype(auto) {
+  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+[[nodiscard]] auto dot(const X &x, const Y &y) {
   return ::ten::kernels::dot(x, y);
 }
 
-/// dotc
-/// Dot product of a conjugated vector with another vector
+/// Conjugated dot product of two complex vectors.
 template <class X, class Y>
-  requires(
-      (::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-      (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static auto dotc(const X &x, const Y &y) -> decltype(auto) {
-  using x_value_type = typename X::value_type;
-  static_assert(::ten::is_complex<x_value_type>::value);
-  using y_value_type = typename Y::value_type;
-  static_assert(::ten::is_complex<y_value_type>::value);
+  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+[[nodiscard]] auto dotc(const X &x, const Y &y) {
+  using x_type = std::remove_cvref_t<X>;
+  using y_type = std::remove_cvref_t<Y>;
+
+  using x_value_type = typename x_type::value_type;
+  using y_value_type = typename y_type::value_type;
+
+  static_assert(::ten::is_complex<x_value_type>::value,
+                "dotc requires complex-valued vectors.");
+  static_assert(::ten::is_complex<y_value_type>::value,
+                "dotc requires complex-valued vectors.");
+  static_assert(std::is_same_v<x_value_type, y_value_type>,
+                "dotc requires vectors with the same value type.");
 
   return ::ten::kernels::dotc(x, y);
 }
 
-/// iamax
-/// Position of the element with maximum absolute value
+/// Index of the element with the largest absolute value.
 template <class X>
-  requires(::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>)
-static auto iamax(const X &x) -> decltype(auto) {
+  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+           ::ten::is_column_v<std::remove_cvref_t<X>> ||
+           ::ten::is_row_v<std::remove_cvref_t<X>>)
+[[nodiscard]] auto iamax(const X &x) {
   return ::ten::kernels::iamax(x);
 }
 
-/// nrm2
-/// Euclidian norm of a vector
+/// Euclidean norm of a vector.
 template <class X>
-  requires(::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>)
-static auto nrm2(const X &x) -> decltype(auto) {
+  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+           ::ten::is_column_v<std::remove_cvref_t<X>> ||
+           ::ten::is_row_v<std::remove_cvref_t<X>>)
+[[nodiscard]] auto nrm2(const X &x) {
   return ::ten::kernels::nrm2(x);
 }
 
-/// scal
-/// Compute the scaled vector alpha*x and reset the result to x
+/// Scale a vector: x <- alpha * x.
 template <typename T, class X>
-  requires(::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>)
-static void scal(const T alpha, X &x) {
+  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+           ::ten::is_column_v<std::remove_cvref_t<X>> ||
+           ::ten::is_row_v<std::remove_cvref_t<X>>)
+void scal(const T alpha, X &x) {
   ::ten::kernels::scal(alpha, x);
 }
 
-/// swap
-/// Swap the contents of two vectors
+/// Swap the contents of two vectors.
 template <class X, class Y>
-  requires(
-      (::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-      (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static void swap(X &x, Y &y) {
-  // FIXME This requires BLAS
-  // ::ten::kernels::swap(x, y);
+  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+void swap(X &x, Y &y) {
+  if (x.size() != y.size()) {
+    return;
+  }
+
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    using std::swap;
+    swap(x[i], y[i]);
+  }
 }
 
-// Blas level 2 functions
+// BLAS Level 2
 
-/// gemv
-/// Generalized matrix vector multiplication
-template <typename T, class A, class B, class C>
-  requires(
-      ::ten::is_matrix_v<A> &&
-      (::ten::is_vector_v<B> || ::ten::is_column_v<B> || ::ten::is_row_v<B>) &&
-      (::ten::is_vector_v<C> || ::ten::is_column_v<C> || ::ten::is_row_v<C>))
-static void gemv(const T alpha, const A &a, const B &b, const T beta, C &c) {
-  ::ten::kernels::gemv(alpha, a, b, beta, c);
+/// General matrix-vector multiplication:
+/// y <- alpha * A * x + beta * y.
+template <typename T, class A, class X, class Y>
+  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
+           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+void gemv(const T alpha, const A &a, const X &x, const T beta, Y &y) {
+  ::ten::kernels::gemv(alpha, a, x, beta, y);
 }
 
-/// ger
-/// Rank one update a <- a + alpha * x outer y
+/// Rank-one matrix update:
+/// A <- A + alpha * x * y^T.
 template <typename T, class X, class Y, class A>
-  requires(
-      ::ten::is_matrix_v<A> &&
-      (::ten::is_vector_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
-      (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static void ger(const T alpha, const X &x, const Y &y, A &a) {
+  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
+           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+void ger(const T alpha, const X &x, const Y &y, A &a) {
   ::ten::kernels::ger(alpha, x, y, a);
 }
 
-/// TODO symv
-/// Symmetric matrix vector multiplication
-/// y <- alpha * A * x + beta * y
-template<typename T, class A, class X, class Y>
-requires(::ten::is_matrix_v<A> && (::ten::is_vector_v<X> ||
-::ten::is_column_v<X> || ::ten::is_row_v<X>)
-   && (::ten::is_vector_v<Y> || ::ten::is_column_v<Y> || ::ten::is_row_v<Y>))
-static void symv(const T alpha, const A& a, const X& x, const T beta, Y& y) {
-   ::ten::kernels::symv(alpha, a, x, beta, y);
+/// Symmetric matrix-vector multiplication:
+/// y <- alpha * A * x + beta * y.
+template <typename T, class A, class X, class Y>
+  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
+           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+            ::ten::is_column_v<std::remove_cvref_t<X>> ||
+            ::ten::is_row_v<std::remove_cvref_t<X>>) &&
+           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
+            ::ten::is_row_v<std::remove_cvref_t<Y>>))
+void symv(const T alpha, const A &a, const X &x, const T beta, Y &y) {
+  ::ten::kernels::symv(alpha, a, x, beta, y);
 }
 
-// BLAS Level 3 functions
+// BLAS Level 3
 
-/// gemm
-/// C <- alpha * X * Y + beta * C
-template <class T, Expr X, Expr Y, Tensor C>
-  requires(std::is_same_v<T, typename C::value_type>)
-static void gemm(const T alpha, X &&x, Y &&y, const T beta, C &c) {
-  using x_expr_type = std::remove_cvref_t<X>;
-  using y_expr_type = std::remove_cvref_t<Y>;
+/// General matrix multiplication:
+/// C <- alpha * A * B + beta * C.
+///
+/// A and B may be tensors or lazy expressions.
+template <class T, Expr A, Expr B, Tensor C>
+  requires std::is_same_v<T, typename std::remove_cvref_t<C>::value_type>
+void gemm(const T alpha, A &&a, B &&b, const T beta, C &c) {
+  using a_type = std::remove_cvref_t<A>;
+  using b_type = std::remove_cvref_t<B>;
+  constexpr bool a_is_tensor = ::ten::is_tensor_v<a_type>;
+  constexpr bool b_is_tensor = ::ten::is_tensor_v<b_type>;
 
-  if constexpr (::ten::is_tensor<x_expr_type>::value &&
-                ::ten::is_tensor<y_expr_type>::value) {
-    ::ten::kernels::mul_add<T>(alpha, std::forward<X>(x), std::forward<Y>(y),
+  if constexpr (a_is_tensor && b_is_tensor) {
+    ::ten::kernels::mul_add<T>(alpha, std::forward<A>(a), std::forward<B>(b),
                                beta, c);
-  }
-
-  if constexpr (::ten::is_tensor<x_expr_type>::value &&
-                !::ten::is_tensor<y_expr_type>::value) {
-    auto ytensor = y.eval();
-    using YTensor = decltype(ytensor);
-    ::ten::kernels::mul_add<T>(alpha, std::forward<X>(x),
-                               std::forward<YTensor>(ytensor), beta, c);
-  }
-
-  if constexpr (!::ten::is_tensor<x_expr_type>::value &&
-                ::ten::is_tensor<y_expr_type>::value) {
-    auto xtensor = x.eval();
-    using XTensor = decltype(xtensor);
-    ::ten::kernels::mul_add<T>(alpha, std::forward<XTensor>(xtensor),
-                               std::forward<Y>(y), beta, c);
-  }
-
-  if constexpr (!::ten::is_tensor<x_expr_type>::value &&
-                !::ten::is_tensor<y_expr_type>::value) {
-    auto xtensor = x.eval();
-    using XTensor = decltype(xtensor);
-    auto ytensor = y.eval();
-    using YTensor = decltype(ytensor);
-    ::ten::kernels::mul_add<T>(alpha, std::forward<XTensor>(x),
-                               std::forward<YTensor>(y), beta, c);
+  } else if constexpr (a_is_tensor && !b_is_tensor) {
+    auto evaluated_b = b.eval();
+    ::ten::kernels::mul_add<T>(alpha, std::forward<A>(a), evaluated_b, beta, c);
+  } else if constexpr (!a_is_tensor && b_is_tensor) {
+    auto evaluated_a = a.eval();
+    ::ten::kernels::mul_add<T>(alpha, evaluated_a, std::forward<B>(b), beta, c);
+  } else {
+    auto evaluated_a = a.eval();
+    auto evaluated_b = b.eval();
+    ::ten::kernels::mul_add<T>(alpha, evaluated_a, evaluated_b, beta, c);
   }
 }
 
-}
+} // namespace ten
+
 #endif
