@@ -284,7 +284,7 @@ struct sqrt : func {
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
     if constexpr (ten::is_scalar_v<X>) {
       if (!y)
-        y = std::make_shared<Y>();
+        y = std::make_shared<Y>(x->requires_grad());
 
       y->value() = std::sqrt(x->value());
     } else {
@@ -331,7 +331,7 @@ struct sqr : func {
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
     if constexpr (ten::is_scalar_v<X>) {
       if (!y)
-        y = std::make_shared<Y>();
+        y = std::make_shared<Y>(x->requires_grad());
 
       y->value() = x->value() * x->value();
     } else {
@@ -378,7 +378,7 @@ struct abs : func {
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
     if constexpr (ten::is_scalar_v<X>) {
       if (!y)
-        y = std::make_shared<Y>();
+        y = std::make_shared<Y>(x->requires_grad());
 
       y->value() = std::abs(x->value());
     } else {
@@ -449,7 +449,7 @@ public:
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) const {
     if constexpr (ten::is_scalar_v<X>) {
       if (!y)
-        y = std::make_shared<Y>();
+        y = std::make_shared<Y>(x->requires_grad());
 
       y->value() = std::pow(x->value(), _n);
     } else {
@@ -1184,7 +1184,7 @@ struct sin : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<Y>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::sin(x->value());
     }
@@ -1295,7 +1295,7 @@ struct cos : func {
   void call(::std::shared_ptr<X> &x, ::std::shared_ptr<Y> &y) {
     if constexpr (::ten::is_scalar_v<Y>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::cos(x->value());
     }
@@ -1407,7 +1407,7 @@ struct tan : func {
   void call(::std::shared_ptr<X> &x, ::std::shared_ptr<Y> &y) {
     if constexpr (::ten::is_scalar_v<Y>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::tan(x->value());
     }
@@ -1456,7 +1456,7 @@ struct atan : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<X>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::atan(static_cast<type>(x->value()));
     }
@@ -1504,7 +1504,7 @@ struct tanh : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<X>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::tanh(x->value());
     }
@@ -1552,7 +1552,7 @@ struct exp : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<X>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::exp(x->value());
     }
@@ -1598,7 +1598,7 @@ struct log : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<X>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::log(x->value());
     }
@@ -1643,7 +1643,7 @@ struct log10 : func {
     using type = typename Y::value_type;
     if constexpr (::ten::is_scalar_v<X>) {
       if (!y) {
-        y = ::std::make_shared<Y>();
+        y = ::std::make_shared<Y>(x->requires_grad());
       }
       y->value() = ::std::log10(x->value());
     }

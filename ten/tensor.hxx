@@ -156,7 +156,7 @@ auto operator+(ten::scalar<T> &&scalar, E &&expr) {
 }
 
 template <typename T, Expr E>
-  requires(::ten::is_float<T>::value || ::ten::is_complex<T>::value ||
+  requires(::ten::is_float<T>::value || ::ten::is_double<T>::value || ::ten::is_complex<T>::value ||
            ::std::is_integral_v<T>)
 auto operator+(E &&expr, ten::scalar<T> &scalar) {
   using L = std::remove_cvref_t<E>;
@@ -174,7 +174,7 @@ auto operator+(E &&expr, ten::scalar<T> &scalar) {
 }
 
 template <typename T, Expr E>
-  requires(::ten::is_float<T>::value || ::ten::is_complex<T>::value ||
+  requires(::ten::is_float<T>::value || ::ten::is_double<T>::value || ::ten::is_complex<T>::value ||
            ::std::is_integral_v<T>)
 auto operator+(E &&expr, ten::scalar<T> &&scalar) {
   using L = std::remove_cvref_t<E>;
