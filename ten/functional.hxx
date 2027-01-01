@@ -1835,6 +1835,48 @@ template <::ten::binary_operation Kind> struct scalar_left_binary_func {
       }
       ::ten::kernels::binary_ops<Kind>(xarr, *y.get(), *z.get());
     }
+
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_left(const Left &left, const Right &right, const Output &,
+                   const OutputGradient &output_gradient,
+                   InputGradient &left_gradient) const {
+      using value_type = typename Left::value_type;
+
+      value_type contribution{};
+
+      for (std::size_t i = 0; i < right.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add ||
+                      Kind == ten::binary_operation::sub) {
+          contribution += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          contribution += output_gradient[i] * right[i];
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          contribution += output_gradient[i] / right[i];
+        }
+      }
+
+      left_gradient.value() += contribution;
+    }
+
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_right(const Left &left, const Right &right, const Output &,
+                    const OutputGradient &output_gradient,
+                    InputGradient &right_gradient) const {
+      for (std::size_t i = 0; i < right.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add) {
+          right_gradient[i] += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::sub) {
+          right_gradient[i] -= output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          right_gradient[i] += output_gradient[i] * left.value();
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          right_gradient[i] -=
+              output_gradient[i] * left.value() / (right[i] * right[i]);
+        }
+      }
+    }
   };
 };
 
@@ -1870,6 +1912,48 @@ template <::ten::binary_operation Kind> struct scalar_right_binary_func {
         yarr[i] = static_cast<typename Z::value_type>(y->value());
       }
       ::ten::kernels::binary_ops<Kind>(*x.get(), yarr, *z.get());
+    }
+
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_left(const Left &left, const Right &right, const Output &,
+                   const OutputGradient &output_gradient,
+                   InputGradient &left_gradient) const {
+      for (std::size_t i = 0; i < left.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add ||
+                      Kind == ten::binary_operation::sub) {
+          left_gradient[i] += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          left_gradient[i] += output_gradient[i] * right.value();
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          left_gradient[i] += output_gradient[i] / right.value();
+        }
+      }
+    }
+
+    template <class Left, class Right, class Output, class OutputGradient,
+              class InputGradient>
+    void grad_right(const Left &left, const Right &right, const Output &,
+                    const OutputGradient &output_gradient,
+                    InputGradient &right_gradient) const {
+      using value_type = typename Right::value_type;
+
+      value_type contribution{};
+
+      for (std::size_t i = 0; i < left.size(); ++i) {
+        if constexpr (Kind == ten::binary_operation::add) {
+          contribution += output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::sub) {
+          contribution -= output_gradient[i];
+        } else if constexpr (Kind == ten::binary_operation::mul) {
+          contribution += output_gradient[i] * left[i];
+        } else if constexpr (Kind == ten::binary_operation::div) {
+          contribution -=
+              output_gradient[i] * left[i] / (right.value() * right.value());
+        }
+      }
+
+      right_gradient.value() += contribution;
     }
   };
 };
@@ -2147,14 +2231,6 @@ struct mul<X, Y, Z> : ::ten::functional::func {
     }
   }
 };
-
-// Multiply by a scalar
-/*template<Scalar X, Tensor Y, Tensor Z>
-struct mul<X, Y, Z>  = scalar_left_binary_func<X, Y, Z>::func;
-
-template<Tensor X, Scalar Y, Tensor Z>
-struct mul<X, Y, Z>  = scalar_right_binary_func<X, Y, Z>::func;
-*/
 
 // scalar * tensor
 template <Scalar X, Tensor Y, Tensor Z> struct mul<X, Y, Z> : func {
