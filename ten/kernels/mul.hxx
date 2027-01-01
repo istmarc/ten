@@ -87,19 +87,6 @@ static void mul_add(const T alpha, A &&a, B &&b, const T beta, C &c) {
   }
 }
 
-/// scale and add a vector
-template <Tensor X, Tensor Y, class T>
-static void axpy(const T a, X &&x, Y &y) {
-  const std::size_t rankx = x.rank();
-  const std::size_t ranky = y.rank();
-  if (rankx == 1 && ranky == 1) {
-    std::size_t n = x.size();
-    ::ten::kernels::blas::axpy(n, a, x.data(), 1, y.data(), 1);
-  } else {
-    std::cerr << "axpy Incompatible dimensions.\n";
-  }
-}
-
 } // namespace ten::kernels
 
 #endif

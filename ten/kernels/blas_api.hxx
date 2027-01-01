@@ -22,6 +22,13 @@ static CBLAS_TRANSPOSE cast(const transop op) {
   }
 }
 
+enum class uplo : char { upper = 'U', lower = 'L' };
+
+static CBLAS_UPLO cast(const uplo triangle) {
+  return triangle == uplo::upper ? CBLAS_UPLO::CblasUpper
+                                 : CBLAS_UPLO::CblasLower;
+}
+
 // asum
 template <typename T>
 static T asum(const int32_t n, const T *x, const int32_t incx);
@@ -281,6 +288,29 @@ void gemm(transop transa, transop transb, const int m, const int n, const int k,
           const int ldb, const double beta, double *c, const int ldc) {
   cblas_dgemm(CBLAS_ORDER::CblasColMajor, cast(transa), cast(transb), m, n, k,
               alpha, a, lda, b, ldb, beta, c, ldc);
+}
+
+// Symmetric matrix-vector multiplication
+// y = alpha * A * x + beta * y
+template <typename T>
+static void symv(uplo triangle, const int n, const T alpha, const T *a,
+                 const int lda, const T *x, const int incx, const T beta,
+                 T *y, const int incy);
+
+template <>
+void symv(uplo triangle, const int n, const float alpha, const float *a,
+          const int lda, const float *x, const int incx, const float beta,
+          float *y, const int incy) {
+  cblas_ssymv(CBLAS_ORDER::CblasColMajor, cast(triangle), n, alpha, a, lda, x,
+              incx, beta, y, incy);
+}
+
+template <>
+void symv(uplo triangle, const int n, const double alpha, const double *a,
+          const int lda, const double *x, const int incx, const double beta,
+          double *y, const int incy) {
+  cblas_dsymv(CBLAS_ORDER::CblasColMajor, cast(triangle), n, alpha, a, lda, x,
+              incx, beta, y, incy);
 }
 
 } // namespace ten::kernels::blas

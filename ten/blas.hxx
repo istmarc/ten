@@ -27,13 +27,13 @@ template <Expr X> [[nodiscard]] auto asum(X &&x) {
 
 /// y <- alpha * x + y
 template <typename T, Expr X, class Y>
-  requires(::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
            ::ten::is_column_v<std::remove_cvref_t<Y>> ||
            ::ten::is_row_v<std::remove_cvref_t<Y>>)
 void axpy(const T alpha, X &&x, Y &y) {
   using x_type = std::remove_cvref_t<X>;
 
-  if constexpr (::ten::is_vector_v<x_type> || ::ten::is_column_v<x_type> ||
+  if constexpr (::ten::is_tensor_v<x_type> || ::ten::is_column_v<x_type> ||
                 ::ten::is_row_v<x_type>) {
     ::ten::kernels::axpy(alpha, std::forward<X>(x), y);
   } else {
@@ -44,10 +44,10 @@ void axpy(const T alpha, X &&x, Y &y) {
 
 /// Copy a vector into another vector.
 template <class X, class Y>
-  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires((::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 void copy(const X &x, Y &y) {
@@ -56,10 +56,10 @@ void copy(const X &x, Y &y) {
 
 /// Dot product of two vectors.
 template <class X, class Y>
-  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires((::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 [[nodiscard]] auto dot(const X &x, const Y &y) {
@@ -68,10 +68,10 @@ template <class X, class Y>
 
 /// Conjugated dot product of two complex vectors.
 template <class X, class Y>
-  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires((::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 [[nodiscard]] auto dotc(const X &x, const Y &y) {
@@ -93,7 +93,7 @@ template <class X, class Y>
 
 /// Index of the element with the largest absolute value.
 template <class X>
-  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<X>> ||
            ::ten::is_column_v<std::remove_cvref_t<X>> ||
            ::ten::is_row_v<std::remove_cvref_t<X>>)
 [[nodiscard]] auto iamax(const X &x) {
@@ -102,7 +102,7 @@ template <class X>
 
 /// Euclidean norm of a vector.
 template <class X>
-  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<X>> ||
            ::ten::is_column_v<std::remove_cvref_t<X>> ||
            ::ten::is_row_v<std::remove_cvref_t<X>>)
 [[nodiscard]] auto nrm2(const X &x) {
@@ -111,7 +111,7 @@ template <class X>
 
 /// Scale a vector: x <- alpha * x.
 template <typename T, class X>
-  requires(::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<X>> ||
            ::ten::is_column_v<std::remove_cvref_t<X>> ||
            ::ten::is_row_v<std::remove_cvref_t<X>>)
 void scal(const T alpha, X &x) {
@@ -120,10 +120,10 @@ void scal(const T alpha, X &x) {
 
 /// Swap the contents of two vectors.
 template <class X, class Y>
-  requires((::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires((::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 void swap(X &x, Y &y) {
@@ -142,11 +142,11 @@ void swap(X &x, Y &y) {
 /// General matrix-vector multiplication:
 /// y <- alpha * A * x + beta * y.
 template <typename T, class A, class X, class Y>
-  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
-           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<A>> &&
+           (::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 void gemv(const T alpha, const A &a, const X &x, const T beta, Y &y) {
@@ -156,11 +156,11 @@ void gemv(const T alpha, const A &a, const X &x, const T beta, Y &y) {
 /// Rank-one matrix update:
 /// A <- A + alpha * x * y^T.
 template <typename T, class X, class Y, class A>
-  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
-           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<A>> &&
+           (::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 void ger(const T alpha, const X &x, const Y &y, A &a) {
@@ -170,15 +170,15 @@ void ger(const T alpha, const X &x, const Y &y, A &a) {
 /// Symmetric matrix-vector multiplication:
 /// y <- alpha * A * x + beta * y.
 template <typename T, class A, class X, class Y>
-  requires(::ten::is_matrix_v<std::remove_cvref_t<A>> &&
-           (::ten::is_vector_v<std::remove_cvref_t<X>> ||
+  requires(::ten::is_tensor_v<std::remove_cvref_t<A>> &&
+           (::ten::is_tensor_v<std::remove_cvref_t<X>> ||
             ::ten::is_column_v<std::remove_cvref_t<X>> ||
             ::ten::is_row_v<std::remove_cvref_t<X>>) &&
-           (::ten::is_vector_v<std::remove_cvref_t<Y>> ||
+           (::ten::is_tensor_v<std::remove_cvref_t<Y>> ||
             ::ten::is_column_v<std::remove_cvref_t<Y>> ||
             ::ten::is_row_v<std::remove_cvref_t<Y>>))
 void symv(const T alpha, const A &a, const X &x, const T beta, Y &y) {
-  ::ten::kernels::symv(alpha, a, x, beta, y);
+  ::ten::kernels::blas::symv(alpha, a, x, beta, y);
 }
 
 // BLAS Level 3
