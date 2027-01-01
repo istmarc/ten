@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "Dataframe.hxx"
+#include "CSV.hxx"
 
 int main(int argc, char **argv) {
 
