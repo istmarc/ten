@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "Gradient.hxx"
+#include "Activation.hxx"
+#include "Loss.hxx"
 
 int main(int argc, char **argv) {
 
