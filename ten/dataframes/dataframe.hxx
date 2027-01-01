@@ -74,11 +74,9 @@ inline std::string to_string(const cell_type &value) {
 inline std::string center_string(const std::string &value, std::size_t width) {
   if (value.size() >= width)
     return value;
-
   const std::size_t padding = width - value.size();
   const std::size_t left = padding / 2;
   const std::size_t right = padding - left;
-
   return std::string(left, ' ') + value + std::string(right, ' ');
 }
 
@@ -123,7 +121,6 @@ struct dataframe_node {
       if (_names[i] == name)
         return static_cast<long>(i);
     }
-
     return -1;
   }
 
@@ -131,7 +128,6 @@ struct dataframe_node {
   std::string column_name(std::size_t index) const {
     if (index >= _names.size())
       return {};
-
     return _names[index];
   }
 
@@ -140,14 +136,11 @@ struct dataframe_node {
   column_indices(const std::vector<std::string> &names) const {
     std::vector<std::size_t> result;
     result.reserve(names.size());
-
     for (const auto &name : names) {
       const long index = index_from_name(name);
-
       if (index >= 0)
         result.push_back(static_cast<std::size_t>(index));
     }
-
     return result;
   }
 
@@ -156,12 +149,10 @@ struct dataframe_node {
   column_names(const std::vector<std::size_t> &indices) const {
     std::vector<std::string> result;
     result.reserve(indices.size());
-
     for (const auto index : indices) {
       if (index < _names.size())
         result.push_back(_names[index]);
     }
-
     return result;
   }
 
@@ -169,7 +160,6 @@ struct dataframe_node {
   data_type type(std::size_t index) const {
     if (index >= _types.size())
       return data_type::uint64;
-
     return _types[index];
   }
 
@@ -177,7 +167,6 @@ struct dataframe_node {
   cell_type index(std::size_t row) const {
     if (row >= _indices.size())
       return uint64_t{0};
-
     return _indices[row];
   }
 
@@ -194,10 +183,8 @@ struct dataframe_node {
   [[nodiscard]]
   column_ptr column(const std::string &name) const {
     const auto it = _data.find(name);
-
     if (it == _data.end())
       return nullptr;
-
     return it->second;
   }
 
@@ -205,29 +192,22 @@ struct dataframe_node {
   column_ptr column(std::size_t index) const {
     if (!valid_column(index))
       return nullptr;
-
     return column(_names[index]);
   }
 
   cell_type &at(const std::string &name, std::size_t row) {
     static cell_type invalid_value{uint64_t{0}};
-
     auto ptr = column(name);
-
     if (!ptr || row >= _rows)
       return invalid_value;
-
     return (*ptr)[row];
   }
 
   const cell_type &at(const std::string &name, std::size_t row) const {
     static const cell_type invalid_value{uint64_t{0}};
-
     auto ptr = column(name);
-
     if (!ptr || row >= _rows)
       return invalid_value;
-
     return (*ptr)[row];
   }
 
@@ -236,7 +216,6 @@ struct dataframe_node {
       static cell_type invalid_value{uint64_t{0}};
       return invalid_value;
     }
-
     return at(_names[col], row);
   }
 
@@ -245,7 +224,6 @@ struct dataframe_node {
       static const cell_type invalid_value{uint64_t{0}};
       return invalid_value;
     }
-
     return at(_names[col], row);
   }
 
@@ -253,36 +231,35 @@ struct dataframe_node {
   bool set_names(const std::vector<std::string> &names) {
     if (names.size() != _cols)
       return false;
-
     std::map<std::string, column_ptr> renamed;
-
     for (std::size_t i = 0; i < names.size(); ++i) {
       if (names[i].empty() || renamed.contains(names[i]))
         return false;
-
       renamed.emplace(names[i], _data.at(_names[i]));
     }
-
     _names = names;
     _data = std::move(renamed);
-
     return true;
   }
 
   void remove_column(std::size_t index) {
     if (!valid_column(index))
       return;
-
     _data.erase(_names[index]);
     _names.erase(_names.begin() + index);
     _types.erase(_types.begin() + index);
-
     --_cols;
-
     if (_cols == 0) {
       _rows = 0;
       _indices.clear();
     }
+  }
+
+  bool set_indices(const std::vector<cell_type> &indices) {
+    if (indices.size() != _rows)
+      return false;
+    _indices = indices;
+    return true;
   }
 };
 
@@ -567,6 +544,24 @@ public:
   [[nodiscard]]
   std::vector<cell_type> indices() const {
     return _node ? _node->_indices : std::vector<cell_type>{};
+  }
+
+  // Set custom row indices.
+  bool set_index(const std::vector<cell_type> &indices) {
+    if (!_node || indices.size() != _node->_rows)
+      return false;
+    return _node->set_indices(indices);
+  }
+
+  // Set sequential row indices starting at a specified value.
+  bool set_index(int64_t start = 0) {
+    if (!_node)
+      return false;
+    std::vector<cell_type> indices;
+    indices.reserve(_node->_rows);
+    for (std::size_t i = 0; i < _node->_rows; ++i)
+      indices.emplace_back(start + static_cast<int64_t>(i));
+    return _node->set_indices(indices);
   }
 
   [[nodiscard]]
