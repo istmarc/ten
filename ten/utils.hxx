@@ -192,36 +192,6 @@ linear_index(const std::vector<std::size_t> &strides,
   }
 }
 
-/// Compute the broadcasted shape of two input shapes
-[[nodiscard]] inline std::vector<std::size_t>
-broadcast_shape(const std::vector<std::size_t> &a,
-                const std::vector<std::size_t> &b) {
-  const size_type rank = std::max(a.size(), b.size());
-
-  std::vector<std::size_t> result(rank, 1);
-
-  const size_type a_offset = rank - a.size();
-  const size_type b_offset = rank - b.size();
-
-  for (size_type axis = 0; axis < rank; ++axis) {
-    const std::size_t a_dim = axis < a_offset ? 1 : a[axis - a_offset];
-
-    const std::size_t b_dim = axis < b_offset ? 1 : b[axis - b_offset];
-
-    if (a_dim == b_dim) {
-      result[axis] = a_dim;
-    } else if (a_dim == 1) {
-      result[axis] = b_dim;
-    } else if (b_dim == 1) {
-      result[axis] = a_dim;
-    } else {
-      return {};
-    }
-  }
-
-  return result;
-}
-
 } // namespace ten::details
 
 #endif

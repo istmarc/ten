@@ -1,7 +1,7 @@
 #ifndef TEN_FUNCTIONAL_HXX
 #define TEN_FUNCTIONAL_HXX
 
-#include "kernels/binary_ops.hxx"
+#include <ten/kernels/binary_ops.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +15,8 @@
 #include <ten/kernels/host>
 #include <ten/types.hxx>
 #include <ten/utils.hxx>
+
+#include <ten/broadcast.hxx>
 
 namespace ten {
 enum class binary_operation;
@@ -1723,85 +1725,151 @@ struct ceil : func {
 ////////////////////////////////////////////////////////////////////////////////
 // Binary functions (Add, Sub, Mul and Div)
 
-/// Binary function
-template <ten::binary_operation Kind> struct binary_func {
+/// Elementwise binary operations with NumPy-style broadcasting.
+template <::ten::binary_operation Kind> struct binary_func {
 
   template <class X, class Y, class Z> struct func : ::ten::functional::func {
-    static constexpr ::std::string name() {
-      if constexpr (Kind == ::ten::binary_operation::add) {
-        return ::std::string("add");
-      }
-      if constexpr (Kind == ::ten::binary_operation::sub) {
-        return ::std::string("sub");
-      }
-      if constexpr (Kind == ::ten::binary_operation::mul) {
-        return ::std::string("mul");
-      }
-      if constexpr (Kind == ::ten::binary_operation::div) {
-        return ::std::string("div");
-      }
-    }
 
     using output_type = Z;
+    using value_type = typename Z::value_type;
 
-    void call(::std::shared_ptr<X> &x, ::std::shared_ptr<Y> &y,
-              ::std::shared_ptr<Z> &z) {
-      if (!ten::details::same_shape(x->shape(), y->shape())) {
-        ::std::cerr << "ten::functional::binary_func<" << name()
-                    << ">, input have different shapes\n";
-      } else if (!x->is_dense() || !y->is_dense()) {
-        ::std::cerr << "ten::fuctional::binary_fun<" << name()
-                    << ">, tensor storage format must be dense.\n";
-      } else if (x->storage_order() != y->storage_order()) {
-        ::std::cerr << "ten::functional::binary_fun<" << name()
-                    << ">, different storage order.\n";
-      } else {
-        if (!z) {
-          z = ::std::make_shared<Z>(x->shape(), ten::storage_format::dense,
-                                    x->requires_grad() || y->requires_grad(),
-                                    x->storage_order());
-        }
-        auto xarr = *x.get();
-        auto yarr = *y.get();
-        auto zarr = *z.get();
-        ::ten::kernels::binary_ops<Kind>(xarr, yarr, zarr);
-      }
+    static constexpr ::std::string name() {
+      if constexpr (Kind == ::ten::binary_operation::add)
+        return "add";
+      else if constexpr (Kind == ::ten::binary_operation::sub)
+        return "sub";
+      else if constexpr (Kind == ::ten::binary_operation::mul)
+        return "mul";
+      else
+        return "div";
     }
 
+    void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y,
+              std::shared_ptr<Z> &z) {
+      if (!x->is_dense() || !y->is_dense()) {
+        ::std::cerr << "binary_func: tensor storage must be dense.\n";
+        return;
+      }
+
+      if (x->storage_order() != y->storage_order()) {
+        ::std::cerr << "binary_func: different storage orders.\n";
+        return;
+      }
+
+      const auto shape =
+          ::ten::details::broadcast_shape(x->shape(), y->shape());
+
+      if (!shape) {
+        ::std::cerr << "binary_func: incompatible tensor shapes.\n";
+        return;
+      }
+
+      auto broadcasted_x = ::ten::broadcast_to(*x, *shape);
+      auto broadcasted_y = ::ten::broadcast_to(*y, *shape);
+
+      if (!broadcasted_x || !broadcasted_y)
+        return;
+
+      if (!z) {
+        z = ::std::make_shared<Z>(*shape, ::ten::storage_format::dense,
+                                  x->requires_grad() || y->requires_grad(),
+                                  x->storage_order());
+      }
+
+      ::ten::kernels::binary_ops<Kind>(*broadcasted_x, *broadcasted_y, *z);
+    }
+
+    // Gradient with respect to the left operand
     template <class Left, class Right, class Output, class OutputGradient,
               class InputGradient>
-    void grad_left(const Left &left, const Right &right, const Output &,
+    void grad_left(const Left &left, const Right &right, const Output &output,
                    const OutputGradient &output_gradient,
                    InputGradient &left_gradient) const {
-      for (std::size_t i = 0; i < left.size(); ++i) {
-        if constexpr (Kind == ten::binary_operation::add ||
-                      Kind == ten::binary_operation::sub) {
-          left_gradient[i] += output_gradient[i];
-        } else if constexpr (Kind == ten::binary_operation::div) {
-          left_gradient[i] += output_gradient[i] / right[i];
-        } else if constexpr (Kind == ten::binary_operation::mul) {
-          left_gradient[i] += output_gradient[i] * right[i];
+
+      const auto broadcasted_right = ::ten::broadcast_to(right, output.shape());
+
+      if (!broadcasted_right)
+        return;
+
+      ::ten::tensor<value_type> contribution(output.shape(), false,
+                                             output.storage_order());
+
+      for (std::size_t i = 0; i < output.size(); ++i) {
+        const value_type gradient = static_cast<value_type>(output_gradient[i]);
+
+        if constexpr (Kind == ::ten::binary_operation::add ||
+                      Kind == ::ten::binary_operation::sub) {
+          contribution[i] = gradient;
+
+        } else if constexpr (Kind == ::ten::binary_operation::mul) {
+          contribution[i] =
+              gradient * static_cast<value_type>((*broadcasted_right)[i]);
+
+        } else if constexpr (Kind == ::ten::binary_operation::div) {
+          contribution[i] =
+              gradient / static_cast<value_type>((*broadcasted_right)[i]);
         }
       }
+
+      const auto reduced =
+          ::ten::details::sum_to_shape(contribution, left.shape());
+
+      if (!reduced)
+        return;
+
+      for (std::size_t i = 0; i < left_gradient.size(); ++i)
+        left_gradient[i] += (*reduced)[i];
     }
 
+    // Gradient with respect to the right operand
     template <class Left, class Right, class Output, class OutputGradient,
               class InputGradient>
-    void grad_right(const Left &left, const Right &right, const Output &,
+    void grad_right(const Left &left, const Right &right, const Output &output,
                     const OutputGradient &output_gradient,
                     InputGradient &right_gradient) const {
-      for (std::size_t i = 0; i < right.size(); ++i) {
-        if constexpr (Kind == ten::binary_operation::add) {
-          right_gradient[i] += output_gradient[i];
-        } else if constexpr (Kind == ten::binary_operation::sub) {
-          right_gradient[i] -= output_gradient[i];
-        } else if constexpr (Kind == ten::binary_operation::div) {
-          right_gradient[i] -=
-              output_gradient[i] * left[i] / (right[i] * right[i]);
-        } else if constexpr (Kind == ten::binary_operation::mul) {
-          right_gradient[i] += output_gradient[i] * left[i];
+
+      const auto broadcasted_left = ::ten::broadcast_to(left, output.shape());
+
+      const auto broadcasted_right = ::ten::broadcast_to(right, output.shape());
+
+      if (!broadcasted_left || !broadcasted_right)
+        return;
+
+      ::ten::tensor<value_type> contribution(output.shape(), false,
+                                             output.storage_order());
+
+      for (std::size_t i = 0; i < output.size(); ++i) {
+        const value_type gradient = static_cast<value_type>(output_gradient[i]);
+
+        const value_type left_value =
+            static_cast<value_type>((*broadcasted_left)[i]);
+
+        const value_type right_value =
+            static_cast<value_type>((*broadcasted_right)[i]);
+
+        if constexpr (Kind == ::ten::binary_operation::add) {
+          contribution[i] = gradient;
+
+        } else if constexpr (Kind == ::ten::binary_operation::sub) {
+          contribution[i] = -gradient;
+
+        } else if constexpr (Kind == ::ten::binary_operation::mul) {
+          contribution[i] = gradient * left_value;
+
+        } else if constexpr (Kind == ::ten::binary_operation::div) {
+          contribution[i] =
+              -gradient * left_value / (right_value * right_value);
         }
       }
+
+      const auto reduced =
+          ::ten::details::sum_to_shape(contribution, right.shape());
+
+      if (!reduced)
+        return;
+
+      for (std::size_t i = 0; i < right_gradient.size(); ++i)
+        right_gradient[i] += (*reduced)[i];
     }
   };
 };
@@ -2390,20 +2458,19 @@ struct relu : func {
       y->value() = std::max(value_type{}, x->value());
     } else {
       if (!y)
-        y = std::make_shared<Y>(
-            x->shape(), x->format(), x->requires_grad(), x->storage_order());
+        y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                                x->storage_order());
       for (std::size_t i = 0; i < x->size(); ++i)
         (*y)[i] = std::max(value_type{}, (*x)[i]);
     }
   }
 
-  void grad(const X &x, const Y &,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
     const std::size_t n = ten::details::gradient_size(x);
     for (std::size_t i = 0; i < n; ++i) {
       const auto v = ten::details::gradient_element(x, i);
-      const auto derivative = v > value_type{} ? value_type{1}
-                                                 : value_type{};
+      const auto derivative = v > value_type{} ? value_type{1} : value_type{};
       ten::details::add_gradient(
           input_gradient, i,
           ten::details::gradient_element(output_gradient, i) * derivative);
@@ -2425,8 +2492,7 @@ private:
 public:
   static constexpr std::string name() { return "leaky_relu"; }
 
-  explicit leaky_relu(value_type alpha = value_type{0.01})
-      : _alpha(alpha) {}
+  explicit leaky_relu(value_type alpha = value_type{0.01}) : _alpha(alpha) {}
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) const {
     if constexpr (ten::Scalar<X>) {
@@ -2436,8 +2502,8 @@ public:
       y->value() = v > value_type{} ? v : _alpha * v;
     } else {
       if (!y)
-        y = std::make_shared<Y>(
-            x->shape(), x->format(), x->requires_grad(), x->storage_order());
+        y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                                x->storage_order());
       for (std::size_t i = 0; i < x->size(); ++i) {
         const auto v = (*x)[i];
         (*y)[i] = v > value_type{} ? v : _alpha * v;
@@ -2445,8 +2511,8 @@ public:
     }
   }
 
-  void grad(const X &x, const Y &,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
     const std::size_t n = ten::details::gradient_size(x);
     for (std::size_t i = 0; i < n; ++i) {
       const auto v = ten::details::gradient_element(x, i);
@@ -2483,15 +2549,15 @@ struct sigmoid : func {
       y->value() = evaluate(x->value());
     } else {
       if (!y)
-        y = std::make_shared<Y>(
-            x->shape(), x->format(), x->requires_grad(), x->storage_order());
+        y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                                x->storage_order());
       for (std::size_t i = 0; i < x->size(); ++i)
         (*y)[i] = evaluate((*x)[i]);
     }
   }
 
-  void grad(const X &, const Y &y,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &, const Y &y, const Y &output_gradient,
+            X &input_gradient) const {
     const std::size_t n = ten::details::gradient_size(y);
     for (std::size_t i = 0; i < n; ++i) {
       const auto v = ten::details::gradient_element(y, i);
@@ -2515,8 +2581,7 @@ struct softplus : func {
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) const {
     auto evaluate = [](auto v) {
-      return std::max(v, value_type{}) +
-             std::log1p(std::exp(-std::abs(v)));
+      return std::max(v, value_type{}) + std::log1p(std::exp(-std::abs(v)));
     };
 
     if constexpr (ten::Scalar<X>) {
@@ -2525,21 +2590,19 @@ struct softplus : func {
       y->value() = evaluate(x->value());
     } else {
       if (!y)
-        y = std::make_shared<Y>(
-            x->shape(), x->format(), x->requires_grad(), x->storage_order());
+        y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                                x->storage_order());
       for (std::size_t i = 0; i < x->size(); ++i)
         (*y)[i] = evaluate((*x)[i]);
     }
   }
 
-  void grad(const X &x, const Y &,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
     const std::size_t n = ten::details::gradient_size(x);
     for (std::size_t i = 0; i < n; ++i) {
       const auto v = ten::details::gradient_element(x, i);
-      const auto derivative =
-          value_type{1} /
-          (value_type{1} + std::exp(-v));
+      const auto derivative = value_type{1} / (value_type{1} + std::exp(-v));
       ten::details::add_gradient(
           input_gradient, i,
           ten::details::gradient_element(output_gradient, i) * derivative);
@@ -2557,11 +2620,9 @@ struct gelu : func {
 
   static constexpr std::string name() { return "gelu"; }
 
-  static constexpr double inv_sqrt_two =
-      0.70710678118654752440;
+  static constexpr double inv_sqrt_two = 0.70710678118654752440;
 
-  static constexpr double inv_sqrt_two_pi =
-      0.39894228040143267794;
+  static constexpr double inv_sqrt_two_pi = 0.39894228040143267794;
 
   static value_type evaluate(value_type x) {
     return value_type{0.5} * x *
@@ -2572,11 +2633,9 @@ struct gelu : func {
   static value_type derivative(value_type x) {
     const auto cdf =
         value_type{0.5} *
-        (value_type{1} +
-         std::erf(x * static_cast<value_type>(inv_sqrt_two)));
-    const auto pdf =
-        static_cast<value_type>(inv_sqrt_two_pi) *
-        std::exp(value_type{-0.5} * x * x);
+        (value_type{1} + std::erf(x * static_cast<value_type>(inv_sqrt_two)));
+    const auto pdf = static_cast<value_type>(inv_sqrt_two_pi) *
+                     std::exp(value_type{-0.5} * x * x);
     return cdf + x * pdf;
   }
 
@@ -2587,22 +2646,21 @@ struct gelu : func {
       y->value() = evaluate(x->value());
     } else {
       if (!y)
-        y = std::make_shared<Y>(
-            x->shape(), x->format(), x->requires_grad(), x->storage_order());
+        y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                                x->storage_order());
       for (std::size_t i = 0; i < x->size(); ++i)
         (*y)[i] = evaluate((*x)[i]);
     }
   }
 
-  void grad(const X &x, const Y &,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &x, const Y &, const Y &output_gradient,
+            X &input_gradient) const {
     const std::size_t n = ten::details::gradient_size(x);
     for (std::size_t i = 0; i < n; ++i) {
       const auto v = ten::details::gradient_element(x, i);
       ten::details::add_gradient(
           input_gradient, i,
-          ten::details::gradient_element(output_gradient, i) *
-              derivative(v));
+          ten::details::gradient_element(output_gradient, i) * derivative(v));
     }
   }
 };
@@ -2618,8 +2676,8 @@ struct softmax : func {
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) const {
     if (!y)
-      y = std::make_shared<Y>(
-          x->shape(), x->format(), x->requires_grad(), x->storage_order());
+      y = std::make_shared<Y>(x->shape(), x->format(), x->requires_grad(),
+                              x->storage_order());
     const auto max_value = *std::max_element(x->begin(), x->end());
     value_type sum{};
     for (std::size_t i = 0; i < x->size(); ++i) {
@@ -2632,8 +2690,8 @@ struct softmax : func {
 
   // Vector-Jacobian product:
   // dx_i = y_i * (g_i - sum_j(g_j * y_j))
-  void grad(const X &, const Y &y,
-            const Y &output_gradient, X &input_gradient) const {
+  void grad(const X &, const Y &y, const Y &output_gradient,
+            X &input_gradient) const {
     value_type dot{};
     for (std::size_t i = 0; i < y.size(); ++i)
       dot += output_gradient[i] * y[i];
@@ -2646,22 +2704,17 @@ struct softmax : func {
 // Neural network loss functions
 
 namespace loss_details {
-template <class Z>
-auto seed(const Z &output_gradient) {
+template <class Z> auto seed(const Z &output_gradient) {
   return output_gradient.value();
 }
 
-template <class T>
-T epsilon() {
-  return std::numeric_limits<T>::epsilon();
-}
+template <class T> T epsilon() { return std::numeric_limits<T>::epsilon(); }
 
 } // namespace loss_details
 
 // Mean squared error:
 // L = (1/N) * sum_i (prediction_i - target_i)^2
-template <ten::Tensor X, ten::Tensor Y, ten::Scalar Z>
-struct mse : func {
+template <ten::Tensor X, ten::Tensor Y, ten::Scalar Z> struct mse : func {
   using output_type = Z;
   using value_type = typename X::value_type;
 
@@ -2683,20 +2736,18 @@ struct mse : func {
     z->value() = result / static_cast<value_type>(x->size());
   }
 
-  void grad_left(const X &x, const Y &y, const Z &,
-                 const Z &output_gradient, X &input_gradient) const {
-    const auto scale =
-        value_type{2} * loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+  void grad_left(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                 X &input_gradient) const {
+    const auto scale = value_type{2} * loss_details::seed(output_gradient) /
+                       static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i)
       input_gradient[i] += scale * (x[i] - y[i]);
   }
 
-  void grad_right(const X &x, const Y &y, const Z &,
-                  const Z &output_gradient, Y &input_gradient) const {
-    const auto scale =
-        value_type{-2} * loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+  void grad_right(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                  Y &input_gradient) const {
+    const auto scale = value_type{-2} * loss_details::seed(output_gradient) /
+                       static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i)
       input_gradient[i] += scale * (x[i] - y[i]);
   }
@@ -2704,8 +2755,7 @@ struct mse : func {
 
 // Mean absolute error:
 // L = (1/N) * sum_i |prediction_i - target_i|
-template <ten::Tensor X, ten::Tensor Y, ten::Scalar Z>
-struct mae : func {
+template <ten::Tensor X, ten::Tensor Y, ten::Scalar Z> struct mae : func {
   using output_type = Z;
   using value_type = typename X::value_type;
 
@@ -2725,36 +2775,32 @@ struct mae : func {
     z->value() = result / static_cast<value_type>(x->size());
   }
 
-  void grad_left(const X &x, const Y &y, const Z &,
-                 const Z &output_gradient, X &input_gradient) const {
+  void grad_left(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                 X &input_gradient) const {
     if (x.size() == 0)
       return;
     const auto scale =
-        loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+        loss_details::seed(output_gradient) / static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto difference = x[i] - y[i];
-      const auto derivative =
-          difference > value_type{} ? value_type{1}
-          : difference < value_type{} ? value_type{-1}
-                                      : value_type{};
+      const auto derivative = difference > value_type{}   ? value_type{1}
+                              : difference < value_type{} ? value_type{-1}
+                                                          : value_type{};
       input_gradient[i] += scale * derivative;
     }
   }
 
-  void grad_right(const X &x, const Y &y, const Z &,
-                  const Z &output_gradient, Y &input_gradient) const {
+  void grad_right(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                  Y &input_gradient) const {
     if (x.size() == 0)
       return;
     const auto scale =
-        loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+        loss_details::seed(output_gradient) / static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto difference = x[i] - y[i];
-      const auto derivative =
-          difference > value_type{} ? value_type{-1}
-          : difference < value_type{} ? value_type{1}
-                                      : value_type{};
+      const auto derivative = difference > value_type{}   ? value_type{-1}
+                              : difference < value_type{} ? value_type{1}
+                                                          : value_type{};
       input_gradient[i] += scale * derivative;
     }
   }
@@ -2767,9 +2813,7 @@ struct binary_cross_entropy : func {
   using output_type = Z;
   using value_type = typename X::value_type;
 
-  static constexpr std::string name() {
-    return "binary_cross_entropy";
-  }
+  static constexpr std::string name() { return "binary_cross_entropy"; }
 
   static value_type clamp_probability(value_type p) {
     const auto eps = loss_details::epsilon<value_type>();
@@ -2788,19 +2832,18 @@ struct binary_cross_entropy : func {
     for (std::size_t i = 0; i < x->size(); ++i) {
       const auto p = clamp_probability((*x)[i]);
       const auto t = static_cast<value_type>((*y)[i]);
-      result -= t * std::log(p) +
-                (value_type{1} - t) * std::log(value_type{1} - p);
+      result -=
+          t * std::log(p) + (value_type{1} - t) * std::log(value_type{1} - p);
     }
     z->value() = result / static_cast<value_type>(x->size());
   }
 
-  void grad_left(const X &x, const Y &y, const Z &,
-                 const Z &output_gradient, X &input_gradient) const {
+  void grad_left(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                 X &input_gradient) const {
     if (x.size() == 0)
       return;
     const auto scale =
-        loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+        loss_details::seed(output_gradient) / static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto p = clamp_probability(x[i]);
       const auto t = static_cast<value_type>(y[i]);
@@ -2809,17 +2852,15 @@ struct binary_cross_entropy : func {
     }
   }
 
-  void grad_right(const X &x, const Y &y, const Z &,
-                  const Z &output_gradient, Y &input_gradient) const {
+  void grad_right(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                  Y &input_gradient) const {
     if (x.size() == 0)
       return;
     const auto scale =
-        loss_details::seed(output_gradient) /
-        static_cast<value_type>(x.size());
+        loss_details::seed(output_gradient) / static_cast<value_type>(x.size());
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto p = clamp_probability(x[i]);
-      input_gradient[i] +=
-          scale * (std::log(value_type{1} - p) - std::log(p));
+      input_gradient[i] += scale * (std::log(value_type{1} - p) - std::log(p));
     }
   }
 };
@@ -2831,13 +2872,10 @@ struct categorical_cross_entropy : func {
   using output_type = Z;
   using value_type = typename X::value_type;
 
-  static constexpr std::string name() {
-    return "categorical_cross_entropy";
-  }
+  static constexpr std::string name() { return "categorical_cross_entropy"; }
 
   static value_type clamp_probability(value_type p) {
-    return std::clamp(p, loss_details::epsilon<value_type>(),
-                      value_type{1});
+    return std::clamp(p, loss_details::epsilon<value_type>(), value_type{1});
   }
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y,
@@ -2852,18 +2890,17 @@ struct categorical_cross_entropy : func {
     z->value() = result;
   }
 
-  void grad_left(const X &x, const Y &y, const Z &,
-                 const Z &output_gradient, X &input_gradient) const {
+  void grad_left(const X &x, const Y &y, const Z &, const Z &output_gradient,
+                 X &input_gradient) const {
     const auto scale = loss_details::seed(output_gradient);
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto p = clamp_probability(x[i]);
-      input_gradient[i] +=
-          -scale * static_cast<value_type>(y[i]) / p;
+      input_gradient[i] += -scale * static_cast<value_type>(y[i]) / p;
     }
   }
 
-  void grad_right(const X &x, const Y &, const Z &,
-                  const Z &output_gradient, Y &input_gradient) const {
+  void grad_right(const X &x, const Y &, const Z &, const Z &output_gradient,
+                  Y &input_gradient) const {
     const auto scale = loss_details::seed(output_gradient);
     for (std::size_t i = 0; i < x.size(); ++i) {
       const auto p = clamp_probability(x[i]);
