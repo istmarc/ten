@@ -2,18 +2,6 @@
 
 **Ten** is a header-only C++26 library for high-performance scientific computing. It provides multidimensional tensors, mathematical expressions, linear algebra, and numerical algorithms through a modern C++ interface. It is built around efficient tensor storage and optimized computational kernels.
 
-## Highlights
-
-- **Modern C++26:** templates, concepts, and compile-time abstractions
-- **Dynamic multidimensional tensors:** vectors, matrices, and higher-dimensional arrays
-- **Efficient storage:** column-major and row-major layouts
-- **Expression API:** compose unary and binary operations with lazy evaluation
-- **Linear algebra:** matrix products, factorizations, linear systems, and least-squares solvers
-- **BLAS/LAPACK integration:** for optimized numerical libraries
-- **Numerical algorithms:** random number generation, probability distributions, sorting, and more
-- **Machine learning components:** linear models and related numerical algorithms
-- **Python integration:** bindings through [tenpy](https://github.com/istmarc/ten)
-
 ## Quick start
 
 A simple example illustrating tensor creation, manipulation, and arithmetic:
