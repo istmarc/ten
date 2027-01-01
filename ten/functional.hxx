@@ -613,35 +613,70 @@ template <typename T> T mean(const ten::tensor<T> &x) {
   return m / x.size();
 }
 
-/// Sum along an axis
-template <typename T>
-void sum_axis(ten::tensor<T> &x, ten::tensor<T> &s, std::size_t axis) {
-  const std::size_t size = s.size();
+/// Sum along an arbitrary axis.
+template <class X, class Y> bool sum_axis(const X &x, Y &y, std::size_t axis) {
   const std::size_t rank = x.rank();
-  if (rank == 2) {
-    if (axis == 0) {
-      for (std::size_t k = 0; k < size; k++) {
-        for (std::size_t i = 0; i < x.dim(0); i++) {
-          s[k] += x(i, k);
+
+  if (rank == 0 || axis >= rank) {
+    std::cerr << "sum_axis: invalid axis.\n";
+    return false;
+  }
+
+  const std::size_t axis_size = x.dim(axis);
+
+  std::size_t outer = 1;
+  std::size_t inner = 1;
+
+  if (x.storage_order() == ten::storage_order::row_major) {
+    for (std::size_t i = 0; i < axis; ++i)
+      outer *= x.dim(i);
+    for (std::size_t i = axis + 1; i < rank; ++i)
+      inner *= x.dim(i);
+  } else {
+    for (std::size_t i = 0; i < axis; ++i)
+      inner *= x.dim(i);
+    for (std::size_t i = axis + 1; i < rank; ++i)
+      outer *= x.dim(i);
+  }
+
+  const std::size_t output_size = outer * inner;
+
+  if (y.size() != output_size) {
+    std::cerr << "sum_axis: incompatible output size.\n";
+    return false;
+  }
+  for (std::size_t i = 0; i < y.size(); ++i)
+    y[i] = typename Y::value_type{};
+  if (axis_size == 0)
+    return true;
+
+  if (x.storage_order() == ten::storage_order::row_major) {
+    for (std::size_t o = 0; o < outer; ++o) {
+      for (std::size_t i = 0; i < inner; ++i) {
+        const std::size_t output_index = o * inner + i;
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          const std::size_t input_index = (o * axis_size + a) * inner + i;
+          y[output_index] += x[input_index];
         }
       }
-    } else if (axis == 1) {
-      for (std::size_t k = 0; k < size; k++) {
-        for (std::size_t j = 0; j < x.dim(1); j++) {
-          s[k] += x(k, j);
-        }
-      }
-    } else {
-      std::cerr << "Sum along an axis not supported.\n";
     }
   } else {
-    std::cerr << "Sum along an axis not supported for rank " << rank
-              << " tensor.\n";
+    for (std::size_t o = 0; o < outer; ++o) {
+      for (std::size_t i = 0; i < inner; ++i) {
+        const std::size_t output_index = i + inner * o;
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          const std::size_t input_index = i + inner * (a + axis_size * o);
+          y[output_index] += x[input_index];
+        }
+      }
+    }
   }
+
+  return true;
 }
 } // namespace details
 
-/// Sum along an axis
+/// Sum along an arbitrary axis.
 template <class X, class Y>
   requires(
       (::ten::is_tensor_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
@@ -653,30 +688,87 @@ private:
 public:
   using value_type = typename X::value_type;
   using output_type = Y;
-  static constexpr std::string name() { return std::string("mean"); }
 
-  sum_axis(std::size_t axis) : _axis(axis) {}
+  static constexpr std::string name() { return std::string("sum_axis"); }
+
+  explicit sum_axis(std::size_t axis) : _axis(axis) {}
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
-    std::size_t size = 1;
-    for (std::size_t i = 0; i < x->rank(); i++) {
-      if (i != _axis) {
-        size *= x->dim(i);
-      }
+    if (x->rank() == 0 || _axis >= x->rank()) {
+      std::cerr << "sum_axis: invalid axis.\n";
+      return;
     }
+
+    std::size_t output_size = 1;
+
+    for (std::size_t i = 0; i < x->rank(); ++i) {
+      if (i != _axis)
+        output_size *= x->dim(i);
+    }
+
+    const std::vector<std::size_t> shape = {output_size};
+
     if (!y) {
-      const std::vector<std::size_t> shape = {size};
       y = std::make_shared<Y>(shape, ten::storage_format::dense,
                               x->requires_grad(), x->storage_order());
     }
-    for (std::size_t i = 0; i < size; i++) {
-      (*y.get())[i] = 0;
+
+    details::sum_axis(*x, *y, _axis);
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+
+    const std::size_t rank = x.rank();
+
+    if (rank == 0 || _axis >= rank)
+      return;
+
+    const std::size_t axis_size = x.dim(_axis);
+
+    std::size_t outer = 1;
+    std::size_t inner = 1;
+
+    if (x.storage_order() == ten::storage_order::row_major) {
+      for (std::size_t i = 0; i < _axis; ++i)
+        outer *= x.dim(i);
+      for (std::size_t i = _axis + 1; i < rank; ++i)
+        inner *= x.dim(i);
+    } else {
+      for (std::size_t i = 0; i < _axis; ++i)
+        inner *= x.dim(i);
+      for (std::size_t i = _axis + 1; i < rank; ++i)
+        outer *= x.dim(i);
     }
-    details::sum_axis(*x.get(), *y.get(), _axis);
+
+    if (x.storage_order() == ten::storage_order::row_major) {
+      for (std::size_t o = 0; o < outer; ++o) {
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          for (std::size_t i = 0; i < inner; ++i) {
+            const std::size_t input_index = (o * axis_size + a) * inner + i;
+            const std::size_t output_index = o * inner + i;
+            input_gradient[input_index] += output_gradient[output_index];
+          }
+        }
+      }
+    } else {
+      for (std::size_t o = 0; o < outer; ++o) {
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          for (std::size_t i = 0; i < inner; ++i) {
+            const std::size_t input_index = i + inner * (a + axis_size * o);
+            const std::size_t output_index = i + inner * o;
+            input_gradient[input_index] += output_gradient[output_index];
+          }
+        }
+      }
+    }
   }
 };
 
-/// Mean along an axis
+/// Mean along an arbitrary axis.
 template <class X, class Y>
   requires(
       (::ten::is_tensor_v<X> || ::ten::is_column_v<X> || ::ten::is_row_v<X>) &&
@@ -688,29 +780,94 @@ private:
 public:
   using value_type = typename X::value_type;
   using output_type = Y;
-  static constexpr std::string name() { return std::string("mean"); }
 
-  mean_axis(std::size_t axis) : _axis(axis) {}
+  static constexpr std::string name() { return std::string("mean_axis"); }
+
+  explicit mean_axis(std::size_t axis) : _axis(axis) {}
 
   void call(std::shared_ptr<X> &x, std::shared_ptr<Y> &y) {
-    std::size_t size = 1;
-    for (std::size_t i = 0; i < x->rank(); i++) {
-      if (i != _axis) {
-        size *= x->dim(i);
-      }
+    if (x->rank() == 0 || _axis >= x->rank()) {
+      std::cerr << "mean_axis: invalid axis.\n";
+      return;
     }
+
+    const std::size_t axis_size = x->dim(_axis);
+    std::size_t output_size = 1;
+    for (std::size_t i = 0; i < x->rank(); ++i) {
+      if (i != _axis)
+        output_size *= x->dim(i);
+    }
+    const std::vector<std::size_t> shape = {output_size};
+
     if (!y) {
-      const std::vector<std::size_t> shape = {size};
       y = std::make_shared<Y>(shape, ten::storage_format::dense,
                               x->requires_grad(), x->storage_order());
     }
-    for (std::size_t i = 0; i < size; i++) {
-      (*y.get())[i] = 0;
+
+    if (!details::sum_axis(*x, *y, _axis))
+      return;
+
+    if (axis_size == 0) {
+      std::cerr << "mean_axis: cannot average an empty axis.\n";
+      return;
     }
-    details::sum_axis(*x.get(), *y.get(), _axis);
-    // Mean
-    for (std::size_t i = 0; i < size; i++) {
-      (*y.get())[i] /= x->dim(_axis);
+    using output_value_type = typename Y::value_type;
+    for (std::size_t i = 0; i < y->size(); ++i)
+      (*y)[i] /= static_cast<output_value_type>(axis_size);
+  }
+
+  template <class Input, class Output, class OutputGradient,
+            class InputGradient>
+  void grad(const Input &x, const Output &,
+            const OutputGradient &output_gradient,
+            InputGradient &input_gradient) const {
+    const std::size_t rank = x.rank();
+    if (rank == 0 || _axis >= rank)
+      return;
+    const std::size_t axis_size = x.dim(_axis);
+    if (axis_size == 0)
+      return;
+    std::size_t outer = 1;
+    std::size_t inner = 1;
+    if (x.storage_order() == ten::storage_order::row_major) {
+      for (std::size_t i = 0; i < _axis; ++i)
+        outer *= x.dim(i);
+      for (std::size_t i = _axis + 1; i < rank; ++i)
+        inner *= x.dim(i);
+    } else {
+      for (std::size_t i = 0; i < _axis; ++i)
+        inner *= x.dim(i);
+      for (std::size_t i = _axis + 1; i < rank; ++i)
+        outer *= x.dim(i);
+    }
+
+    using gradient_value_type = typename InputGradient::value_type;
+
+    const gradient_value_type divisor =
+        static_cast<gradient_value_type>(axis_size);
+
+    if (x.storage_order() == ten::storage_order::row_major) {
+      for (std::size_t o = 0; o < outer; ++o) {
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          for (std::size_t i = 0; i < inner; ++i) {
+            const std::size_t input_index = (o * axis_size + a) * inner + i;
+            const std::size_t output_index = o * inner + i;
+            input_gradient[input_index] +=
+                output_gradient[output_index] / divisor;
+          }
+        }
+      }
+    } else {
+      for (std::size_t o = 0; o < outer; ++o) {
+        for (std::size_t a = 0; a < axis_size; ++a) {
+          for (std::size_t i = 0; i < inner; ++i) {
+            const std::size_t input_index = i + inner * (a + axis_size * o);
+            const std::size_t output_index = i + inner * o;
+            input_gradient[input_index] +=
+                output_gradient[output_index] / divisor;
+          }
+        }
+      }
     }
   }
 };
