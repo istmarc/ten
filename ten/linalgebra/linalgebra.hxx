@@ -68,7 +68,7 @@ template <Tensor V> auto pnorm(const V &v, size_t p = 2) {
 
 // Norm
 template <Tensor M>
-auto norm(const M &m, matrix_norm kind = matrix_norm::frobenius) {
+auto mnorm(const M &m, matrix_norm kind = matrix_norm::frobenius) {
   using T = typename M::value_type;
   using R = decltype(std::abs(T{}));
   const size_t rows = m.dim(0), cols = m.dim(1);

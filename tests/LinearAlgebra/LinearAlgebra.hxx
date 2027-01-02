@@ -84,20 +84,20 @@ TEST(LinearAlgebra, PNormZeroReturnsNaN) {
 TEST(LinearAlgebra, MatrixFrobeniusNorm) {
   ten::tensor<double> a({2, 2}, {1., 2., 3., 4.});
 
-  EXPECT_DOUBLE_EQ(ten::linalg::norm(a, ten::linalg::matrix_norm::frobenius),
+  EXPECT_DOUBLE_EQ(ten::linalg::mnorm(a, ten::linalg::matrix_norm::frobenius),
                    std::sqrt(30.0));
 }
 
 TEST(LinearAlgebra, MatrixL1Norm) {
   ten::tensor<double> a({2, 3}, {1., -2., 3., -4., 5., -6.});
 
-  EXPECT_DOUBLE_EQ(ten::linalg::norm(a, ten::linalg::matrix_norm::l1), 11.0);
+  EXPECT_DOUBLE_EQ(ten::linalg::mnorm(a, ten::linalg::matrix_norm::l1), 11.0);
 }
 
 TEST(LinearAlgebra, MatrixInfinityNorm) {
   ten::tensor<double> a({2, 3}, {1., -2., 3., -4., 5., -6.});
 
-  EXPECT_DOUBLE_EQ(ten::linalg::norm(a, ten::linalg::matrix_norm::linf), 12.0);
+  EXPECT_DOUBLE_EQ(ten::linalg::mnorm(a, ten::linalg::matrix_norm::linf), 12.0);
 }
 
 TEST(LinearAlgebra, MatrixFrobeniusNormComplex) {
@@ -105,7 +105,7 @@ TEST(LinearAlgebra, MatrixFrobeniusNormComplex) {
 
   ten::tensor<C> a({2, 2}, {C(3., 4.), C(0., 0.), C(0., 0.), C(0., 12.)});
 
-  EXPECT_DOUBLE_EQ(ten::linalg::norm(a, ten::linalg::matrix_norm::frobenius),
+  EXPECT_DOUBLE_EQ(ten::linalg::mnorm(a, ten::linalg::matrix_norm::frobenius),
                    13.0);
 }
 
