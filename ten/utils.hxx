@@ -12,65 +12,65 @@
 namespace ten {
 template <class> std::string to_string();
 
-template <> std::string to_string<bool>() { return "bool"; }
+template <> inline std::string to_string<bool>() { return "bool"; }
 
-template <> std::string to_string<float>() { return "float32"; }
+template <> inline std::string to_string<float>() { return "float32"; }
 
-template <> std::string to_string<double>() { return "float64"; }
+template <> inline std::string to_string<double>() { return "float64"; }
 
-template <> std::string to_string<int32_t>() { return "int32"; }
+template <> inline std::string to_string<int32_t>() { return "int32"; }
 
-template <> std::string to_string<uint32_t>() { return "uint32"; }
+template <> inline std::string to_string<uint32_t>() { return "uint32"; }
 
-template <> std::string to_string<int64_t>() { return "int64"; }
+template <> inline std::string to_string<int64_t>() { return "int64"; }
 
-template <> std::string to_string<uint64_t>() { return "uint64"; }
+template <> inline std::string to_string<uint64_t>() { return "uint64"; }
 
-template <> std::string to_string<std::complex<float>>() {
+template <> inline std::string to_string<std::complex<float>>() {
   return "complex<float32>";
 }
 
-template <> std::string to_string<std::complex<double>>() {
+template <> inline std::string to_string<std::complex<double>>() {
   return "complex<float64>";
 }
 
-template <> std::string to_string<std::string>() { return "string"; }
+template <> inline std::string to_string<std::string>() { return "string"; }
 
-template <> std::string to_string<ten::date>() { return "date"; }
+template <> inline std::string to_string<ten::date>() { return "date"; }
 
 template <class> ten::data_type to_data_type();
 
-template <> ten::data_type to_data_type<bool>() {
+template <> inline ten::data_type to_data_type<bool>() {
   return ten::data_type::boolean;
 }
-template <> ten::data_type to_data_type<float>() {
+template <> inline ten::data_type to_data_type<float>() {
   return ten::data_type::float32;
 }
-template <> ten::data_type to_data_type<double>() {
+template <> inline ten::data_type to_data_type<double>() {
   return ten::data_type::float64;
 }
-template <> ten::data_type to_data_type<int32_t>() {
+template <> inline ten::data_type to_data_type<int32_t>() {
   return ten::data_type::int32;
 }
-template <> ten::data_type to_data_type<int64_t>() {
+template <> inline ten::data_type to_data_type<int64_t>() {
   return ten::data_type::int64;
 }
-template <> ten::data_type to_data_type<uint32_t>() {
+template <> inline ten::data_type to_data_type<uint32_t>() {
   return ten::data_type::uint32;
 }
-template <> ten::data_type to_data_type<uint64_t>() {
+template <> inline ten::data_type to_data_type<uint64_t>() {
   return ten::data_type::uint64;
 }
-template <> ten::data_type to_data_type<std::complex<float>>() {
+template <> inline ten::data_type to_data_type<std::complex<float>>() {
   return ten::data_type::complexfloat32;
 }
-template <> ten::data_type to_data_type<std::complex<double>>() {
+template <> inline ten::data_type to_data_type<std::complex<double>>() {
   return ten::data_type::complexfloat64;
 }
-template <> ten::data_type to_data_type<std::string>() {
+template <> inline ten::data_type to_data_type<std::string>() {
   return ten::data_type::string;
 }
-template <> ten::data_type to_data_type<ten::date>() {
+template <> inline ten::data_type to_data_type<ten::date>() {
   return ten::data_type::date;
 }
 
@@ -149,7 +149,7 @@ linear_index(const std::vector<std::size_t> &strides,
 }
 
 /// Compute the strides
-[[nodiscard]] auto compute_strides(const std::vector<std::size_t> &dims,
+[[nodiscard]] inline auto compute_strides(const std::vector<std::size_t> &dims,
                                    ten::storage_order order) {
   const size_type n = dims.size();
   std::vector<size_type> strides(n);
@@ -167,8 +167,8 @@ linear_index(const std::vector<std::size_t> &strides,
 }
 
 /// Compute the size from shape
-[[nodiscard]] size_type compute_size(const std::vector<std::size_t> &dims) {
-  size_type size = 1;
+[[nodiscard]] inline std::size_t compute_size(const std::vector<std::size_t> &dims) {
+  std::size_t size = 1;
   for (std::size_t i = 0; i < dims.size(); i++) {
     size *= dims[i];
   }
@@ -176,7 +176,7 @@ linear_index(const std::vector<std::size_t> &strides,
 }
 
 // Test if two shapes are equal
-[[nodiscard]] bool same_shape(const std::vector<std::size_t> &a,
+[[nodiscard]] inline bool same_shape(const std::vector<std::size_t> &a,
                               const std::vector<std::size_t> &b) {
   if (a.size() != b.size()) {
     return false;

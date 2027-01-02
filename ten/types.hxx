@@ -55,16 +55,16 @@ enum class storage_format : uint16_t {
   conj = 1024
 };
 
-bool operator&(storage_format a, storage_format b) {
+inline bool operator&(storage_format a, storage_format b) {
   return static_cast<uint16_t>(a) & static_cast<uint16_t>(b);
 }
 
-storage_format operator|(storage_format a, storage_format b) {
+inline storage_format operator|(storage_format a, storage_format b) {
   return static_cast<storage_format>(static_cast<uint16_t>(a) |
                                      static_cast<uint16_t>(b));
 }
 
-void operator|=(storage_format &a, const storage_format b) {
+inline void operator|=(storage_format &a, const storage_format b) {
   a = static_cast<storage_format>(static_cast<uint16_t>(a) |
                                   static_cast<uint16_t>(b));
 }

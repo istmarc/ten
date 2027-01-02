@@ -33,7 +33,7 @@
 namespace ten {
 
 // Last element of a sequence
-size_t last = 0;
+inline constexpr std::size_t last = 0;
 
 // Sequence
 struct seq {
