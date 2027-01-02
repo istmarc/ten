@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include "DecisionTree.hxx"
+#include "RandomForest.hxx"
+#include "GradientBoosting.hxx"
+#include "XGBoost.hxx"
 
 int main(int argc, char **argv) {
 
