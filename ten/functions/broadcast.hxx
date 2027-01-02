@@ -1,5 +1,5 @@
-#ifndef TEN_BROADCAST_HXX
-#define TEN_BROADCAST_HXX
+#ifndef TEN_FUNCTIONS_BROADCAST_HXX
+#define TEN_FUNCTIONS_BROADCAST_HXX
 
 #include <algorithm>
 #include <cstddef>

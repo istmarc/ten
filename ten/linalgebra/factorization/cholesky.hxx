@@ -2,7 +2,7 @@
 #define TEN_LINALGEBRA_FACTORIZATION_CHOLESKY_HXX
 
 #include <ten/kernels/lapack_api.hxx>
-#include <ten/tensor.hxx>
+#include <ten/tensor>
 
 #include <tuple>
 

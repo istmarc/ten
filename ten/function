@@ -1,0 +1,10 @@
+#ifndef TEN_FUNCTION
+#define TEN_FUNCTION
+
+#include <ten/functions/functional.hxx>
+#include <ten/functions/creation.hxx>
+#include <ten/functions/functions.hxx>
+#include <ten/functions/activation.hxx>
+#include <ten/functions/loss.hxx>
+
+#endif

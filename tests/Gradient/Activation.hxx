@@ -7,7 +7,7 @@
 
 #include "Gradient.hxx"
 
-#include <ten/activation.hxx>
+#include <ten/functions/activation.hxx>
 
 // ReLU
 TEST(GradientActivation, ReLU) {

@@ -7,7 +7,7 @@
 
 #include "Gradient.hxx"
 
-#include <ten/loss.hxx>
+#include <ten/functions/loss.hxx>
 
 // Mean squared error
 TEST(GradientLoss, MeanSquaredError) {

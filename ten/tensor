@@ -10,8 +10,12 @@
 // Tensor implementations
 #include <ten/tensor.hxx>
 #include <ten/stensor.hxx>
-// Activation and loss
-#include <ten/activation.hxx>
-#include <ten/loss.hxx>
+#include <ten/sparse_tensor.hxx>
+#include <ten/view.hxx>
+// Functions
+#include <ten/functions/creation.hxx>
+#include <ten/functions/functions.hxx>
+#include <ten/functions/activation.hxx>
+#include <ten/functions/loss.hxx>
 
 #endif

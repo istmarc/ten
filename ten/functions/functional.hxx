@@ -1,5 +1,5 @@
-#ifndef TEN_FUNCTIONAL_HXX
-#define TEN_FUNCTIONAL_HXX
+#ifndef TEN_FUNCTIONS_FUNCTIONAL_HXX
+#define TEN_FUNCTIONS_FUNCTIONAL_HXX
 
 #include <ten/kernels/binary_ops.hxx>
 
@@ -16,7 +16,7 @@
 #include <ten/types.hxx>
 #include <ten/utils.hxx>
 
-#include <ten/broadcast.hxx>
+#include <ten/functions/broadcast.hxx>
 
 namespace ten {
 enum class binary_operation;

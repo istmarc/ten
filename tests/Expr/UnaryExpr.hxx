@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 
-#include <ten/tensor.hxx>
+#include <ten/tensor>
 #include <ten/tests.hxx>
 
 namespace {

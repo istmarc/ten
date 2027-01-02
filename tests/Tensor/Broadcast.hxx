@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <vector>
 
-#include <ten/broadcast.hxx>
+#include <ten/functions/broadcast.hxx>
 #include <ten/tensor.hxx>
 
 namespace {

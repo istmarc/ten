@@ -8,7 +8,7 @@
 #include <initializer_list>
 
 #include <ten/autograd.hxx>
-#include <ten/tensor.hxx>
+#include <ten/tensor>
 
 namespace ten::tests::gradient {
 

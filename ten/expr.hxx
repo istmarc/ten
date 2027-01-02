@@ -6,9 +6,9 @@
 #include <type_traits>
 #include <utility>
 
-#include <ten/functional.hxx>
-#include <ten/functions.hxx>
 #include <ten/types.hxx>
+#include <ten/functions/functional.hxx>
+//#include <ten/functions.hxx>
 
 namespace ten::details {
 

@@ -3,7 +3,7 @@
 
 
 #include <ten/kernels/lapack_api.hxx>
-#include <ten/tensor.hxx>
+#include <ten/tensor>
 
 #include <algorithm>
 #include <tuple>
