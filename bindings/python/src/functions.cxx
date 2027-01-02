@@ -1,5 +1,5 @@
 #include <ten/bindings/module.hxx>
-#include <ten/functional.hxx>
+#include <ten/function>
 
 namespace ten::python {
 

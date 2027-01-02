@@ -827,49 +827,6 @@ private:
     return (*_node.get())[idx];
   }
 
-  /// TODO Returns the gradient value at the indices
-  /*
-  [[nodiscard]] inline typename base_type::value_type &
-  grad_linear(size_type index, auto... tail) noexcept {
-     static constexpr size_type rank = Shape::rank();
-     constexpr size_type tail_size = sizeof...(tail);
-     static_assert(tail_size == 0 || tail_size == (rank - 1),
-                   "Invalid number of indices.");
-     if constexpr (tail_size == 0) {
-        return (*_grad.get())[index];
-     }
-     std::array<size_type, Shape::rank()> indices{
-         index, static_cast<size_type>(tail)...};
-     if constexpr (Shape::is_dynamic()) {
-        size_type idx = details::linear_index(_stride.value(), indices);
-        return (*_grad.get())[idx];
-     } else {
-        size_type idx = details::static_linear_index<stride_type>(indices);
-        return (*_grad.get())[idx];
-     }
-  }
-
-  /// TODO Returns the gradient value at the indices
-  [[nodiscard]] inline const typename base_type::value_type &
-  grad_linear(size_type index, auto... tail) const noexcept {
-     static constexpr size_type rank = Shape::rank();
-     constexpr size_type tail_size = sizeof...(tail);
-     static_assert(tail_size == 0 || tail_size == (rank - 1),
-                   "Invalid number of indices.");
-     if constexpr (tail_size == 0) {
-        return (*_grad.get())[index];
-     }
-     std::array<size_type, Shape::rank()> indices{
-         index, static_cast<size_type>(tail)...};
-     if constexpr (Shape::is_dynamic()) {
-        size_type idx = details::linear_index(_stride.value(), indices);
-        return (*_grad.get())[idx];
-     } else {
-        size_type idx = details::static_linear_index<stride_type>(indices);
-        return (*_grad.get())[idx];
-     }
-  }*/
-
 private:
   /// Private default constructor
   tensor(const bool requires_grad, const ten::storage_order order) noexcept

@@ -37,6 +37,7 @@ pybind11_add_module(tenlib
     src/functions.cxx
     src/linalg.cxx
     src/learning.cxx
+    src/linear_model.cxx
     src/neural.cxx
     src/image.cxx
 )

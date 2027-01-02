@@ -142,6 +142,36 @@ void bind_tensor_type(
             }
         )
 
+        .def("__getitem__",
+            [](const tensor_type& x, py::args indices) -> T {
+                std::vector<std::size_t> index;
+
+                for (const auto& item : indices) {
+                    index.push_back(item.cast<std::size_t>());
+                }
+
+                return x[index];
+            }
+        )
+
+        .def("__setitem__",
+            [](tensor_type& x, py::args args) {
+                if (args.size() < 2) {
+                    throw py::index_error("Expected indices and a value");
+                }
+
+                std::vector<std::size_t> index;
+
+                for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+                    index.push_back(args[i].cast<std::size_t>());
+                }
+
+                const T value = args[args.size() - 1].cast<T>();
+
+                x[index]=value;
+            }
+        )
+
         .def(
             "__repr__",
             [](const tensor_type& x) {
