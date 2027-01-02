@@ -36,7 +36,8 @@ jobs:
             cmake \
             ninja-build \
             libopenblas-dev \
-            liblapacke-dev
+            liblapacke-dev \
+            libstb-dev
 
       - name: Configure CMake
         env:
