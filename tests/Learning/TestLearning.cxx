@@ -4,6 +4,7 @@
 #include "PolyReg.hxx"
 #include "Histogram.hxx"
 #include "GLM.hxx"
+#include "GaussianProcess.hxx"
 
 int main(int argc, char **argv) {
 

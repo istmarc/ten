@@ -798,8 +798,11 @@ private:
     ten::tensor<T> p({n});
     ten::tensor<T> w({n});
     ten::tensor<T> b({n});
-
     ten::tensor<T> sqrt_w({n});
+
+    // The initial latent function must be zero.
+    for (std::size_t i = 0; i < n; ++i)
+      f[i] = T{};
 
     for (std::size_t iteration = 0; iteration < _max_iterations; ++iteration) {
 
@@ -817,13 +820,10 @@ private:
         for (std::size_t i = 0; i < n; ++i)
           _a(i, j) *= sqrt_w[i] * sqrt_w[j];
 
-      if (!gp_detail::add_diagonal(_a, T{1}))
+      if (!gp_detail::add_diagonal(_a, T{1}) || !gp_detail::cholesky_lower(_a))
         return false;
 
-      if (!gp_detail::cholesky_lower(_a))
-        return false;
-
-      // t = K b
+      // kb = K b.
       ten::tensor<T> kb({n});
 
       ten::kernels::blas::gemv(ten::kernels::blas::transop::no,
@@ -831,7 +831,7 @@ private:
                                _k.data(), static_cast<int>(n), b.data(), 1, T{},
                                kb.data(), 1);
 
-      // Solve B c = sqrt(W) K b.
+      // Solve B rhs = sqrt(W) K b.
       ten::tensor<T> rhs({n, 1});
 
       for (std::size_t i = 0; i < n; ++i)
@@ -840,13 +840,13 @@ private:
       if (!gp_detail::solve_cholesky(_a, rhs))
         return false;
 
-      // Newton update:
-      // alpha = b - sqrt(W) B^-1 sqrt(W) K b
+      // alpha = b - sqrt(W) B^-1 sqrt(W) K b.
       ten::tensor<T> alpha({n});
 
       for (std::size_t i = 0; i < n; ++i)
         alpha[i] = b[i] - sqrt_w[i] * rhs(i, 0);
 
+      // Update the latent function.
       ten::tensor<T> next_f({n});
 
       ten::kernels::blas::gemv(ten::kernels::blas::transop::no,
@@ -860,13 +860,52 @@ private:
         change = std::max(change, std::abs(next_f[i] - f[i]));
 
       f = std::move(next_f);
-      _coefficients = std::move(alpha);
 
       if (change <= _tolerance)
         break;
     }
 
+    // Recompute the final state using the final latent function.
+    // This keeps _a, _sqrt_w and _coefficients mutually consistent.
+    for (std::size_t i = 0; i < n; ++i) {
+      p[i] = gp_detail::logistic(f[i]);
+      w[i] = std::max(T{1e-12}, p[i] * (T{1} - p[i]));
+      sqrt_w[i] = std::sqrt(w[i]);
+      b[i] = w[i] * f[i] + (y[i] - p[i]);
+    }
+
+    _a = gp_detail::copy_matrix(_k);
+
+    for (std::size_t j = 0; j < n; ++j)
+      for (std::size_t i = 0; i < n; ++i)
+        _a(i, j) *= sqrt_w[i] * sqrt_w[j];
+
+    if (!gp_detail::add_diagonal(_a, T{1}) || !gp_detail::cholesky_lower(_a))
+      return false;
+
+    ten::tensor<T> kb({n});
+
+    ten::kernels::blas::gemv(ten::kernels::blas::transop::no,
+                             static_cast<int>(n), static_cast<int>(n), T{1},
+                             _k.data(), static_cast<int>(n), b.data(), 1, T{},
+                             kb.data(), 1);
+
+    ten::tensor<T> rhs({n, 1});
+
+    for (std::size_t i = 0; i < n; ++i)
+      rhs(i, 0) = sqrt_w[i] * kb[i];
+
+    if (!gp_detail::solve_cholesky(_a, rhs))
+      return false;
+
+    ten::tensor<T> alpha({n});
+
+    for (std::size_t i = 0; i < n; ++i)
+      alpha[i] = b[i] - sqrt_w[i] * rhs(i, 0);
+
     _sqrt_w = std::move(sqrt_w);
+    _coefficients = std::move(alpha);
+
     return true;
   }
 
@@ -971,11 +1010,18 @@ public:
 
       auto model = std::make_unique<gaussian_process_classifier<T>>(_options);
 
-      if (!model->fit(x, binary_y)) {
+      // Bypass recursive class discovery. The binary targets already
+      // have the intended meaning: 1 = this class, 0 = all other classes.
+      model->_x = gp_detail::copy_matrix(x);
+      model->_n_features = x.dim(1);
+      model->_classes = {T{0}, T{1}};
+
+      if (!model->fit_binary(model->_x, binary_y)) {
         _ovr_models.clear();
         return false;
       }
 
+      model->_is_fitted = true;
       _ovr_models.push_back(std::move(model));
     }
 
