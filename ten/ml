@@ -6,5 +6,6 @@
 #include <ten/learning/polyreg.hxx>
 #include <ten/learning/glm.hxx>
 #include <ten/learning/kde.hxx>
+#include <ten/learning/decision_tree.hxx>
 
 #endif
