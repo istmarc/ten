@@ -257,16 +257,16 @@ The linear model supports QR, LU, SVD, and gradient-descent solver choices. Grad
 
 Ten also provides components for a broader range of numerical and mathematical applications.
 
-| Area               | Components                                                    |
-| ------------------ | ------------------------------------------------------------- |
-| Tensor operations  | Sorting, slicing, views, and reductions                       |
-| Random numbers     | Random tensor generation                                      |
-| Probability        | Probability distributions                                     |
-| Statistics         | Histogram and statistical operations                          |
-| Graphs             | Graph representations and data structures                     |
-| Machine learning   | Linear and polynomial regression, GLM, Gaussian process, KDE  |
-| Numerical analysis | Linear algebra, Linear and nonlinear least-squares            |
-| Python             | Python bindings                                               |
+| Area               | Components                                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Tensor operations  | Sorting, slicing, views, and reductions                                                                                 |
+| Random numbers     | Random tensor generation                                                                                                |
+| Probability        | Probability distributions                                                                                               |
+| Statistics         | Histogram and statistical operations                                                                                    |
+| Graphs             | Graph data structures and algorithms                                                                                    |
+| Machine learning   | Linear and polynomial regression, GLM, Gaussian process, KDE, Decison trees, Random forest, Gradient boosting, XGBoost  |
+| Numerical analysis | Linear algebra, Linear and nonlinear least-squares                                                                      |
+| Python             | Python bindings                                                                                                         |
 
 ## Installation
 
