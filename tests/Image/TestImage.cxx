@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "Image.hxx"
+#include "IO.hxx"
 
 int main(int argc, char **argv) {
 
