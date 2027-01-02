@@ -257,16 +257,16 @@ The linear model supports QR, LU, SVD, and gradient-descent solver choices. Grad
 
 Ten also provides components for a broader range of numerical and mathematical applications.
 
-| Area               | Components                                    |
-| ------------------ | --------------------------------------------- |
-| Tensor operations  | Sorting, slicing, views, and reductions       |
-| Random numbers     | Random tensor generation                      |
-| Probability        | Probability distributions                     |
-| Statistics         | Histogram and statistical operations          |
-| Graphs             | Graph representations and data structures     |
-| Machine learning   | Linear and polynomial regression, GLM         |
-| Numerical analysis | Linear and nonlinear least-squares            |
-| Python             | Python bindings through tenpy                 |
+| Area               | Components                                                    |
+| ------------------ | ------------------------------------------------------------- |
+| Tensor operations  | Sorting, slicing, views, and reductions                       |
+| Random numbers     | Random tensor generation                                      |
+| Probability        | Probability distributions                                     |
+| Statistics         | Histogram and statistical operations                          |
+| Graphs             | Graph representations and data structures                     |
+| Machine learning   | Linear and polynomial regression, GLM, Gaussian process, KDE  |
+| Numerical analysis | Linear algebra, Linear and nonlinear least-squares            |
+| Python             | Python bindings                                               |
 
 ## Installation
 
@@ -337,9 +337,7 @@ The bindings aim to make Ten's numerical functionality accessible from Python wh
 
 Areas of ongoing development include:
 
-- More advanced tensor operations and broadcasting
 - Expression optimization and operation fusion
-- Automatic differentiation
 - Sparse tensors
 - Expanded statistical and machine-learning algorithms
 - Numerical optimization
